@@ -12,8 +12,9 @@ dist-ssr/
 .env
 .env.*
 
-# Claude Code local settings
+# Local agent settings
 .claude/
+.agents/
 
 # Logs
 logs
@@ -40,6 +41,7 @@ coverage/
 
 # working notes and plans: kept on this computer only (clinician decision 2026-11-14)
 /CLAUDE.md
+AGENTS.md
 /docs/release-audit/RELEASE_CHECKLIST.md
 /docs/archive/PEDIGREE_4_WEEK_ROADMAP.md
 /docs/archive/PEDIGREE_NEXT_IMPLEMENTATION_PLAN.md
