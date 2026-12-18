@@ -1172,6 +1172,22 @@ const EN = {
   'Sebep (örn. azospermi)': 'Reason (e.g. azoospermia)',
   'Sebep (örn. tercih)': 'Reason (e.g. by choice)',
   'Çocuksuzluğun sebebi': 'Reason for childlessness',
+
+  // ── lineage / relationship path highlighting (UXR-1) ────────────────────
+  'Soy yolu': 'Lineage',
+  'Soy yolunu vurgula': 'Highlight lineage',
+  'Soy yolunu kapat': 'Turn off lineage',
+  'Soy yolu: seçili kişinin, çiftin ya da iki akrabanın soy bağlarını vurgular': 'Lineage view: highlights relationships and shared-ancestor paths for the selected person, couple or pair',
+  'Soy yolu açık — bir kişiye, birliktelik çizgisine ya da iki kişiye tıklayın.': 'Lineage view on — click a person, a relationship line or two people.',
+  'Ortak atalar: {names}': 'Shared ancestors: {names}',
+  '{n} ortak ata yolu': '{n} shared-ancestor paths',
+  'Ortak gen': 'Shared genes',
+  'Doğrudan soy bağı ({n} kuşak)': 'Direct lineage ({n} gen.)',
+  'Ortak atalar çizimde yer almıyor; soy yolu gösterilemiyor.': 'The shared ancestors are not in the drawing; no lineage path can be shown.',
+  'Çift ve çocukları': 'Couple and children',
+  'Yakın bağlantılar: {who}': 'Direct connections: {who}',
+  'Çizimde ortak ata bulunamadı.': 'No shared ancestor found in the drawing.',
+  'Soy yolu için 1 ya da 2 kişi seçin.': 'Select 1 or 2 people to view lineage paths.',
 };
 
 export default EN;

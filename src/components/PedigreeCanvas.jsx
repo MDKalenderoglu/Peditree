@@ -24,9 +24,12 @@
  *   stillbirth → full-size symbol, slash, "SB" below; ongoingPregnancy → "P" inside
  */
 
-import { useEffect, useRef, useState, useCallback, forwardRef } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo, forwardRef } from 'react';
 import * as d3 from 'd3';
+import { GitBranch, X } from 'lucide-react';
 import { fillFor, displayStyles, isUnnamedAffected, CARRIER_FILL } from '../graph/conditionKey';
+import { matchEdgeHighlight } from '../graph/lineageHighlight';
+import { formatCoefficient } from '../graph/kinship';
 import { computePedigreeIds } from '../utils/pedigreeNumbering';
 import { applyDrawingStyle } from '../utils/drawingStyleSvg';
 import { paintPaper } from '../utils/paper';
@@ -171,8 +174,9 @@ function drawCarrierDot(el, filling, sz, y = 0, r = Math.max(2.8, sz * 0.2)) {
 }
 
 /** One stroke of a connector, optionally offset (dx, dy) — used for double lines. */
-function drawStroke(g, edge, dx = 0, dy = 0) {
+function drawStroke(g, edge, dx = 0, dy = 0, cls = 'edge-stroke') {
   const path = g.append('path')
+    .attr('class', cls)
     .attr('d', connectorPath(edge.x1 + dx, edge.y1 + dy, edge.x2 + dx, edge.y2 + dy, edge.bridges))
     .attr('stroke', EDGE_COLOR).attr('stroke-width', 1.5).attr('fill', 'none');
   // NSGC: a line of descent to an adoptive/foster child is dashed (model:
@@ -188,7 +192,7 @@ function drawStroke(g, edge, dx = 0, dy = 0) {
 // belt-and-suspenders fallback for exportUtils.js and for tests/tools
 // that query the DOM directly.
 const PedigreeCanvas = forwardRef(function PedigreeCanvas(
-  { nodes, edges, selectedNodeId, selectedNodeId2, selectedIds = [], onNodeSelect, onUnionSelect, conditionKey = [], renderQuickBar, patientName = '', onEditText, multiSelect = false, focusTick = 0, onNodeDrop, onBackgroundClick, drawing = null, lang = 'tr', keepAbove = null },
+  { nodes, edges, selectedNodeId, selectedNodeId2, selectedIds = [], onNodeSelect, onUnionSelect, conditionKey = [], renderQuickBar, patientName = '', onEditText, multiSelect = false, focusTick = 0, onNodeDrop, onBackgroundClick, drawing = null, lang = 'tr', keepAbove = null, lineageMode = false, lineageHighlight = null, onToggleLineage = null },
   forwardedRef
 ) {
   const svgRef = useRef(null);
@@ -462,7 +466,14 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
 
     // The zoom/pan transform is applied to this group only; export resets it
     // so the file always contains the whole pedigree (exportUtils.js).
-    const g = svg.append('g').attr('class', 'pedigree-viewport');
+    const lineageOn = !!(lineageMode && lineageHighlight && lineageHighlight.active);
+    const edgeFocus = (edge) => {
+      if (!lineageOn) return '';
+      const m = matchEdgeHighlight(lineageHighlight, edge);
+      return m.highlighted ? `lineage-hl lineage-path-${m.pathIndex}` : 'lineage-dim';
+    };
+    const edgeClass = (edge, extra = '') => ['edge-stroke', extra, edgeFocus(edge)].filter(Boolean).join(' ');
+    const g = svg.append('g').attr('class', lineageOn ? 'pedigree-viewport has-lineage-focus' : 'pedigree-viewport');
 
     // =====================
     // DRAW EDGES
@@ -488,20 +499,22 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
     for (const [unionId, segs] of doubleChains) {
       const points = segs.length > 1 && !segs.some(e => e.bridges && e.bridges.length) ? chainOf(segs) : null;
       if (!points) { doubleChains.delete(unionId); continue; }
+      const chainCls = edgeClass({ type: 'consanguineousUnion', unionId });
       for (const side of [-DOUBLE_OFFSET, DOUBLE_OFFSET]) {
-        g.append('path').attr('d', offsetPolyline(points, side).map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(''))
+        g.append('path').attr('class', chainCls).attr('d', offsetPolyline(points, side).map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(''))
           .attr('stroke', EDGE_COLOR).attr('stroke-width', 1.5).attr('fill', 'none').attr('stroke-linejoin', 'miter');
       }
     }
     edges.forEach(edge => {
       if (doubleChains.has(edge.unionId) && (edge.type === 'consanguineousUnion' || edge.type === 'consanguineousUnionUnresolved')) return;
+      const cls = edgeClass(edge);
       switch (edge.type) {
         case 'union':
           // A non-consanguinity relationship background is a normal single
           // line. The one text a line carries is "Aynı köy" (or the
           // clinician's words), drawn apart as a 'lineNote' mark (clinician
           // decision 2026-11-05). See relationshipBackground.js.
-          drawStroke(g, edge);
+          drawStroke(g, edge, 0, 0, cls);
           break;
 
         case 'consanguineousUnion':
@@ -523,8 +536,8 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
           // The two strokes are offset perpendicular to the segment, so a
           // vertical piece of a routed relationship line stays a visible
           // double line too.
-          if (edge.x1 === edge.x2) { drawStroke(g, edge, -DOUBLE_OFFSET, 0); drawStroke(g, edge, DOUBLE_OFFSET, 0); }
-          else { drawStroke(g, edge, 0, -DOUBLE_OFFSET); drawStroke(g, edge, 0, DOUBLE_OFFSET); }
+          if (edge.x1 === edge.x2) { drawStroke(g, edge, -DOUBLE_OFFSET, 0, cls); drawStroke(g, edge, DOUBLE_OFFSET, 0, cls); }
+          else { drawStroke(g, edge, 0, -DOUBLE_OFFSET, cls); drawStroke(g, edge, 0, DOUBLE_OFFSET, cls); }
           break;
 
         case 'parentChildDrop':
@@ -532,36 +545,37 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
           // from the relationship line down: from its lower stroke when it is double
           drawStroke(g, edge.y1 <= edge.y2
             ? { ...edge, y1: belowDouble(edge.x1, edge.y1, edge.unionId) }
-            : { ...edge, y2: belowDouble(edge.x2, edge.y2, edge.unionId) });
+            : { ...edge, y2: belowDouble(edge.x2, edge.y2, edge.unionId) }, 0, 0, cls);
           break;
 
         case 'sibship':
         case 'childStem':
         case 'childlessBar':
-          drawStroke(g, edge);
+          drawStroke(g, edge, 0, 0, cls);
           break;
 
         // adoption by relatives: dashed (descentKind), from the adoptive couple's lower stroke
         case 'adoptiveDescent':
-          drawStroke(g, edge.y1 < edge.y2 && edge.x1 === edge.x2 ? { ...edge, y1: belowDouble(edge.x1, edge.y1, edge.unionId) } : edge);
+          drawStroke(g, edge.y1 < edge.y2 && edge.x1 === edge.x2 ? { ...edge, y1: belowDouble(edge.x1, edge.y1, edge.unionId) } : edge, 0, 0, cls);
           break;
 
         // assisted reproduction (NSGC 2022/2025 Figure 5): solid; the parents' diagonal leaves their line's lower stroke
         case 'reproLine':
-          drawStroke(g, edge.artKind === 'parents' ? { ...edge, y1: belowDouble(edge.x1, edge.y1, edge.unionId) } : edge).classed('repro-line', true);
+          drawStroke(g, edge.artKind === 'parents' ? { ...edge, y1: belowDouble(edge.x1, edge.y1, edge.unionId) } : edge, 0, 0, edgeClass(edge, 'repro-line'));
           break;
 
         case 'twinBar':
-          drawStroke(g, edge);
+          drawStroke(g, edge, 0, 0, cls);
           break;
 
         case 'divorceSlash': {
           // Separated and divorced: the relationship line broken by "//"
           // (NSGC 2022 Fig 3; clinician decision 2026-11-02, before: one slash)
           const { x, y } = edge;
+          const slashCls = ['relationship-ended', edgeFocus(edge)].filter(Boolean).join(' ');
           for (const dx of [-3.5, 3.5]) {
             g.append('line')
-              .attr('class', 'relationship-ended')
+              .attr('class', slashCls)
               .attr('x1', x + dx - 5).attr('y1', y + 7)
               .attr('x2', x + dx + 5).attr('y2', y - 7)
               .attr('stroke', NODE_STROKE).attr('stroke-width', 2);
@@ -578,7 +592,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
     // relationship line — drawn apart from the connectors above.
     edges.filter(e => e.type === 'twinUnknown').forEach(e => {
       g.append('text')
-        .attr('class', 'twin-unknown')
+        .attr('class', ['twin-unknown', edgeFocus(e)].filter(Boolean).join(' '))
         .attr('x', e.x).attr('y', e.y).attr('text-anchor', 'middle')
         .attr('font-size', '11px').attr('font-weight', '600').attr('fill', NODE_STROKE)
         .text('?');
@@ -589,7 +603,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
     // enough to read as a mark, not a stub (clinician 2026-11-01).
     const CL = { stem: 44, half: 16, gap: 6 };
     edges.filter(e => e.type === 'childless').forEach(e => {
-      const m = g.append('g').attr('class', 'childless-mark');
+      const m = g.append('g').attr('class', ['childless-mark', edgeFocus(e)].filter(Boolean).join(' '));
       const bar = (y) => m.append('line').attr('x1', e.x - CL.half).attr('y1', y).attr('x2', e.x + CL.half).attr('y2', y)
         .attr('stroke', EDGE_COLOR).attr('stroke-width', 1.5).attr('stroke-linecap', 'round');
       const end = e.y + CL.stem;
@@ -616,7 +630,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
     // descenders (2026-11-23: with every drawing font but the standard one the words touched the "//")
     edges.filter(e => e.type === 'lineNote').forEach(e => {
       const text = lineNoteText(e.note, lang);
-      editable(g.append('text').attr('class', 'line-note').attr('x', e.x).attr('y', e.y - (e.raised ? LINE_NOTE_RAISED : 6) * Math.max(1, TS)).attr('text-anchor', 'middle')
+      editable(g.append('text').attr('class', ['line-note', edgeFocus(e)].filter(Boolean).join(' ')).attr('x', e.x).attr('y', e.y - (e.raised ? LINE_NOTE_RAISED : 6) * Math.max(1, TS)).attr('text-anchor', 'middle')
         .attr('font-size', px(LINE_NOTE_SIZE)).attr('fill', '#475569').text(text), 'lineNote', e.unionId, text);
     });
 
@@ -759,6 +773,16 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
         let cls = 'node-group';
         if (d.id === selectedNodeId) cls += ' node-selected';
         else if (d.id === selectedNodeId2 || selectedIds.includes(d.id)) cls += ' node-selected-secondary';
+        if (lineageOn) {
+          if (lineageHighlight.nodes.has(d.id)) {
+            cls += ' node-lineage-hl';
+            if (lineageHighlight.ancestors.has(d.id)) cls += ' node-lineage-ancestor';
+            const pi = lineageHighlight.pathIndexByNode.get(d.id);
+            if (pi !== undefined) cls += ` node-lineage-path-${pi}`;
+          } else {
+            cls += ' node-lineage-dim';
+          }
+        }
         return cls;
       })
       .attr('transform', d => `translate(${d.x},${d.y})`)
@@ -787,6 +811,14 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
         event.stopPropagation();
         onNodeSelect(d.id, { additive: event.shiftKey || multiSelect });
       });
+
+    // common-ancestor halo in lineage view (UXR-1 A3): screen only (.ui-only), never exported
+    if (lineageOn && lineageHighlight.ancestors.size > 0) {
+      nodeGroups.filter(d => lineageHighlight.ancestors.has(d.id))
+        .insert('circle', ':first-child')
+        .attr('class', d => `ui-only lineage-ancestor-halo lineage-path-${lineageHighlight.pathIndexByNode.get(d.id) ?? 0}`)
+        .attr('r', d => (isSmallSymbol(d) ? LOSS_SIZE : HALF) + 8);
+    }
 
     // after an edit the drawing may rearrange: the person being worked on
     // pulses (blue) and anyone just added (green), so nobody is lost in a big
@@ -1275,7 +1307,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
     }
 
 
-  }, [nodes, edges, selectedNodeId, selectedNodeId2, selectedIds, onNodeSelect, onUnionSelect, conditionKey, placeQuickBar, patientName, startEdit, multiSelect, focusTick, onNodeDrop, onBackgroundClick, drawing, fontsTick, lang, holdPlace, notePlace]);
+  }, [nodes, edges, selectedNodeId, selectedNodeId2, selectedIds, onNodeSelect, onUnionSelect, conditionKey, placeQuickBar, patientName, startEdit, multiSelect, focusTick, onNodeDrop, onBackgroundClick, drawing, fontsTick, lang, holdPlace, notePlace, lineageMode, lineageHighlight]);
 
   // the drawing area changes size (window, side panel): the drawing moves on
   // screen, and the paper with it
@@ -1351,9 +1383,82 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
     const zoom = svg.node()?.__zoom_ref;
     if (zoom) svg.call(zoom.transform, d3.zoomIdentity);
   };
+  // Summary text for the lineage-view pill (UXR-1): pedigree numbers (I-1, II-3), never internal IDs
+  const lineageSummary = useMemo(() => {
+    if (!lineageMode) return null;
+    if (!lineageHighlight) {
+      return { tone: 'hint', title: t('Soy yolu'), detail: t('Soy yolu açık — bir kişiye, birliktelik çizgisine ya da iki kişiye tıklayın.'), paths: 0 };
+    }
+    const pidMap = computePedigreeIds(nodes);
+    const nameOf = (id) => {
+      const pid = pidMap.get(id)?.displayId;
+      const n = nodes.find((x) => x.id === id);
+      return pid && n?.displayLabel ? `${pid} (${n.displayLabel})` : (pid || n?.displayLabel || '—');
+    };
+    const hl = lineageHighlight;
+    if (hl.mode === 'consanguineous' || hl.mode === 'shared_ancestors') {
+      const title = `${hl.degree || t('Akraba')}${hl.cousinName ? ` (${hl.cousinName})` : ''}`;
+      const ancNames = hl.commonAncestorIds.map((id) => pidMap.get(id)?.displayId || nameOf(id)).join(', ');
+      const parts = [t('Ortak atalar: {names}', { names: ancNames })];
+      if (hl.pathCount > 1) parts.push(t('{n} ortak ata yolu', { n: hl.pathCount }));
+      if (hl.mode === 'consanguineous' && hl.inbreedingF > 0) parts.push(`F = ${formatCoefficient(hl.inbreedingF)}`);
+      if (hl.mode === 'shared_ancestors' && hl.sharedGenes > 0) parts.push(`${t('Ortak gen')}: ${formatCoefficient(hl.sharedGenes)}`);
+      return { tone: 'active', title, detail: parts.join(' · '), paths: Math.min(hl.pathCount, 4) };
+    }
+    if (hl.mode === 'direct_lineage') {
+      return {
+        tone: 'active',
+        title: t('Doğrudan soy bağı ({n} kuşak)', { n: hl.generationSpan }),
+        detail: hl.sharedGenes > 0 ? `${t('Ortak gen')}: ${formatCoefficient(hl.sharedGenes)}` : '',
+        paths: 1,
+      };
+    }
+    if (hl.mode === 'unresolved_consanguinity') {
+      return { tone: 'warn', title: t('Akrabalık'), detail: t('Ortak atalar çizimde yer almıyor; soy yolu gösterilemiyor.'), paths: 0 };
+    }
+    if (hl.mode === 'couple') {
+      return { tone: 'active', title: t('Çift ve çocukları'), detail: '', paths: 1 };
+    }
+    if (hl.mode === 'single') {
+      return { tone: 'active', title: t('Yakın bağlantılar: {who}', { who: nameOf(selectedNodeId) }), detail: '', paths: 1 };
+    }
+    if (hl.mode === 'unrelated') {
+      return { tone: 'hint', title: t('Soy yolu'), detail: t('Çizimde ortak ata bulunamadı.'), paths: 0 };
+    }
+    return { tone: 'hint', title: t('Soy yolu'), detail: t('Soy yolu için 1 ya da 2 kişi seçin.'), paths: 0 };
+  }, [lineageMode, lineageHighlight, nodes, selectedNodeId, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <div ref={boxRef} style={{ width: '100%', height: '100%', position: 'relative' }}>
+      {lineageSummary && (
+        <div className={`lineage-banner lineage-banner-${lineageSummary.tone}`} role="status" aria-live="polite">
+          <GitBranch size={14} className="lineage-banner-icon" aria-hidden="true" />
+          <div className="lineage-banner-body">
+            <span className="lineage-banner-title">{lineageSummary.title}</span>
+            {lineageSummary.detail && <span className="lineage-banner-detail">{lineageSummary.detail}</span>}
+          </div>
+          {lineageSummary.paths > 1 && (
+            <span className="lineage-swatches" aria-hidden="true">
+              {Array.from({ length: lineageSummary.paths }, (_, k) => <span key={k} className={`lineage-swatch lineage-swatch-${k}`} />)}
+            </span>
+          )}
+          {onToggleLineage && (
+            <button className="lineage-banner-close" onClick={onToggleLineage} title={t('Soy yolunu kapat')} aria-label={t('Soy yolunu kapat')}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      )}
       <div className="zoom-controls" style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 10 }}>
+        {onToggleLineage && (
+          <>
+            <button className={`lineage-toggle${lineageMode ? ' on' : ''}`} onClick={onToggleLineage} aria-pressed={lineageMode}
+              title={t('Soy yolu: seçili kişinin, çiftin ya da iki akrabanın soy bağlarını vurgular')} aria-label={t('Soy yolu')}>
+              <GitBranch size={14} aria-hidden="true" /> <span>{t('Soy yolu')}</span>
+            </button>
+            <span className="zoom-sep" aria-hidden="true" />
+          </>
+        )}
         <button onClick={() => zoomBy(1.25)} title={t('Yakınlaştır')} aria-label={t('Yakınlaştır')}>+</button>
         <button onClick={() => zoomBy(0.8)} title={t('Uzaklaştır')} aria-label={t('Uzaklaştır')}>−</button>
         <button onClick={fitZoom} title={t('Tüm pedigriyi ekrana sığdır (0)')} aria-label={t('Sığdır')}>{t('Sığdır')}</button>

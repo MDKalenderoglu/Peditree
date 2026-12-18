@@ -177,3 +177,94 @@ body {
   stroke: #1e293b !important;
   stroke-width: 2px !important;
 }
+
+/*
+ * UXR-1: Lineage / relationship path highlighting (page stylesheet only — never
+ * written into exported SVG/PNG/PDF). Okabe-Ito colorblind-safe palette (WCAG AA
+ * on white & dimmed dark-mode paper) combined with thicker stroke + dimming so
+ * color is never the sole differentiator (UXR-1 A6/A7, rule 9).
+ */
+:root {
+  --lineage-0: #0066a4;
+  --lineage-1: #c2410c;
+  --lineage-2: #007a5a;
+  --lineage-3: #9d3b72;
+}
+
+.pedigree-viewport.has-lineage-focus .edge-stroke,
+.pedigree-viewport.has-lineage-focus .relationship-ended,
+.pedigree-viewport.has-lineage-focus .childless-mark,
+.pedigree-viewport.has-lineage-focus .twin-unknown,
+.pedigree-viewport.has-lineage-focus .line-note,
+.pedigree-viewport.has-lineage-focus .node-group {
+  transition: opacity 0.16s ease;
+}
+
+.pedigree-viewport.has-lineage-focus .lineage-dim {
+  opacity: 0.2;
+}
+
+.pedigree-viewport.has-lineage-focus .node-group.node-lineage-dim {
+  opacity: 0.24;
+}
+
+/* Highlighted connectors keep their exact NSGC pattern (solid, dashed, double, "//") */
+.pedigree-viewport.has-lineage-focus .edge-stroke.lineage-hl {
+  stroke: var(--lineage-0);
+  stroke-width: 2.8px;
+  stroke-linecap: round;
+}
+.pedigree-viewport.has-lineage-focus .edge-stroke.lineage-hl.lineage-path-1 { stroke: var(--lineage-1); }
+.pedigree-viewport.has-lineage-focus .edge-stroke.lineage-hl.lineage-path-2 { stroke: var(--lineage-2); }
+.pedigree-viewport.has-lineage-focus .edge-stroke.lineage-hl.lineage-path-3 { stroke: var(--lineage-3); }
+
+.pedigree-viewport.has-lineage-focus .relationship-ended.lineage-hl,
+.pedigree-viewport.has-lineage-focus .childless-mark.lineage-hl line,
+.pedigree-viewport.has-lineage-focus .childless-mark.lineage-hl path.hand-stroke {
+  stroke: var(--lineage-0);
+  stroke-width: 2.5px;
+}
+.pedigree-viewport.has-lineage-focus .relationship-ended.lineage-hl.lineage-path-1,
+.pedigree-viewport.has-lineage-focus .childless-mark.lineage-hl.lineage-path-1 line,
+.pedigree-viewport.has-lineage-focus .childless-mark.lineage-hl.lineage-path-1 path.hand-stroke { stroke: var(--lineage-1); }
+.pedigree-viewport.has-lineage-focus .relationship-ended.lineage-hl.lineage-path-2,
+.pedigree-viewport.has-lineage-focus .childless-mark.lineage-hl.lineage-path-2 line,
+.pedigree-viewport.has-lineage-focus .childless-mark.lineage-hl.lineage-path-2 path.hand-stroke { stroke: var(--lineage-2); }
+.pedigree-viewport.has-lineage-focus .relationship-ended.lineage-hl.lineage-path-3,
+.pedigree-viewport.has-lineage-focus .childless-mark.lineage-hl.lineage-path-3 line,
+.pedigree-viewport.has-lineage-focus .childless-mark.lineage-hl.lineage-path-3 path.hand-stroke { stroke: var(--lineage-3); }
+
+/* Common ancestor halo ring (screen-only .ui-only element) */
+.node-group > .lineage-ancestor-halo {
+  fill: none;
+  stroke: var(--lineage-0);
+  stroke-width: 2.5px;
+  stroke-dasharray: 4 3;
+  opacity: 0.9;
+}
+.node-group > .lineage-ancestor-halo.lineage-path-1 { stroke: var(--lineage-1); }
+.node-group > .lineage-ancestor-halo.lineage-path-2 { stroke: var(--lineage-2); }
+.node-group > .lineage-ancestor-halo.lineage-path-3 { stroke: var(--lineage-3); }
+
+.node-group.node-lineage-ancestor:not(.node-selected):not(.node-selected-secondary) > .pedigree-shape,
+.node-group.node-lineage-ancestor:not(.node-selected):not(.node-selected-secondary) > .pedigree-shape-sketch {
+  stroke: var(--lineage-0);
+  stroke-width: 3px;
+}
+.node-group.node-lineage-ancestor.node-lineage-path-1:not(.node-selected):not(.node-selected-secondary) > .pedigree-shape,
+.node-group.node-lineage-ancestor.node-lineage-path-1:not(.node-selected):not(.node-selected-secondary) > .pedigree-shape-sketch { stroke: var(--lineage-1); }
+.node-group.node-lineage-ancestor.node-lineage-path-2:not(.node-selected):not(.node-selected-secondary) > .pedigree-shape,
+.node-group.node-lineage-ancestor.node-lineage-path-2:not(.node-selected):not(.node-selected-secondary) > .pedigree-shape-sketch { stroke: var(--lineage-2); }
+.node-group.node-lineage-ancestor.node-lineage-path-3:not(.node-selected):not(.node-selected-secondary) > .pedigree-shape,
+.node-group.node-lineage-ancestor.node-lineage-path-3:not(.node-selected):not(.node-selected-secondary) > .pedigree-shape-sketch { stroke: var(--lineage-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pedigree-viewport.has-lineage-focus .edge-stroke,
+  .pedigree-viewport.has-lineage-focus .relationship-ended,
+  .pedigree-viewport.has-lineage-focus .childless-mark,
+  .pedigree-viewport.has-lineage-focus .twin-unknown,
+  .pedigree-viewport.has-lineage-focus .line-note,
+  .pedigree-viewport.has-lineage-focus .node-group {
+    transition: none;
+  }
+}

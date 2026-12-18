@@ -431,6 +431,42 @@ textarea.input { height: auto; min-height: 60px; max-height: 40vh; padding: 7px 
 .zoom-controls > button:last-child { font-size: 13px; font-weight: 600; }
 .zoom-controls > button:hover { background: var(--sunken); color: var(--ink); }
 .zoom-controls > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.zoom-controls > button.lineage-toggle {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; padding: 0 9px; white-space: nowrap;
+}
+.zoom-controls > button.lineage-toggle.on { background: var(--accent); color: #ffffff; }
+.zoom-controls > button.lineage-toggle.on:hover { background: var(--accent-ink); color: #ffffff; }
+.zoom-controls > .zoom-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; flex: none; }
+
+/* UXR-1: Lineage focus info pill at bottom-left of the canvas */
+.lineage-banner {
+  position: absolute; left: 12px; bottom: 12px; z-index: 10;
+  max-width: min(440px, calc(100% - 260px));
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 11px;
+  background: var(--surface); border: 1px solid var(--accent-line); border-left: 3px solid var(--accent);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+  font-size: 12.5px; line-height: 1.35; color: var(--ink);
+}
+.lineage-banner-warn { border-color: var(--warn-line); border-left-color: var(--warn); background: var(--warn-soft); }
+.lineage-banner-hint { border-color: var(--line); border-left-color: var(--muted); }
+.lineage-banner-icon { flex: none; color: var(--accent-ink); }
+.lineage-banner-warn .lineage-banner-icon { color: var(--warn); }
+.lineage-banner-hint .lineage-banner-icon { color: var(--muted); }
+.lineage-banner-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.lineage-banner-title { font-weight: 700; color: var(--ink); }
+.lineage-banner-detail { color: var(--ink-2); font-size: 12px; }
+.lineage-swatches { display: inline-flex; align-items: center; gap: 4px; flex: none; margin-left: 2px; }
+.lineage-swatch { width: 9px; height: 9px; border-radius: 999px; display: inline-block; background: var(--lineage-0); }
+.lineage-swatch-1 { background: var(--lineage-1); }
+.lineage-swatch-2 { background: var(--lineage-2); }
+.lineage-swatch-3 { background: var(--lineage-3); }
+.lineage-banner-close {
+  flex: none; width: 24px; height: 24px; display: grid; place-items: center; padding: 0;
+  border: none; border-radius: var(--radius-sm); background: transparent; color: var(--muted); cursor: pointer;
+}
+.lineage-banner-close:hover { background: var(--sunken); color: var(--ink); }
+.lineage-banner-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 
 /* settings (App.jsx): at the right end of the toolbar */
 .keys-popover.settings-popover { width: 360px; max-width: calc(100vw - 24px); max-height: calc(100vh - 110px); overflow-y: auto; gap: 14px; }
@@ -1450,7 +1486,10 @@ html.kb-open .app-shell.touch .touch-sheet, html.kb-open .app-shell.touch .touch
   top: auto; bottom: calc(var(--kb, 0px) + 6px); height: auto; animation: none;
   max-height: min(calc(var(--vvh, 100dvh) - 12px), calc(var(--vvh, 100dvh) + var(--vvtop, 0px) - var(--touch-bar-h, 56px) - 14px));
 }
-html.kb-open .app-shell.touch .zoom-controls { display: none !important; }
+html.kb-open .app-shell.touch .zoom-controls, html.kb-open .app-shell.touch .lineage-banner { display: none !important; }
+.app-shell.touch .lineage-banner { max-width: calc(100% - 24px); bottom: 56px; }
+.app-shell.touch.has-editor .lineage-banner { position: fixed; bottom: calc(var(--touch-sheet-h, 0px) + 52px); }
+.app-shell.touch.has-editor:has(.touch-sheet.sheet-full) .lineage-banner { display: none; }
 /* the person's buttons (Ekle, Bulgu …) step aside while typing: the box being typed in has the sheet's room
    (iPhone 2026-11-17: the bar stood over the genetic box); they come back with the keyboard gone */
 html.kb-open .app-shell.touch .touch-sheet .dock-tiles, html.kb-open .app-shell.touch .touch-sheet .dock-add { display: none; }

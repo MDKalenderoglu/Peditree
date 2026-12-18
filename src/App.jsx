@@ -35,6 +35,7 @@ import './styles/ui.css';
 import logoMark from './assets/logo-mark.png';
 import logoWordmark from './assets/logo-wordmark.png';
 import { kinTerm } from './graph/kinTerm';
+import { computeLineageHighlight } from './graph/lineageHighlight';
 import TidyIcon from './components/TidyIcon';
 import { useKeyboardRoom } from './utils/keyboardRoom';
 
@@ -340,6 +341,21 @@ function App() {
   const t = useT();
   const { ui: uiLang, drawing: drawingChoice } = useLang();
   const drawLang = drawingLangOf({ ui: uiLang, drawing: drawingChoice });
+  // UXR-1: lineage/relationship path focus (standard view by default, remembered for the session)
+  const [lineageMode, setLineageMode] = React.useState(() => {
+    try { return typeof sessionStorage !== 'undefined' && sessionStorage.getItem('peditree.lineageMode.v1') === '1'; } catch { return false; }
+  });
+  const toggleLineage = React.useCallback(() => {
+    setLineageMode((prev) => {
+      const next = !prev;
+      try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('peditree.lineageMode.v1', next ? '1' : '0'); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+  const lineageHighlight = React.useMemo(
+    () => (lineageMode ? computeLineageHighlight(pedigreeData, selectedIds) : null),
+    [lineageMode, pedigreeData, selectedIds],
+  );
   // a phone's keyboard never hides the box being typed in (utils/keyboardRoom.js; clinician report 2026-11-17)
   useKeyboardRoom();
   // the page's language, for screen readers and the browser's spelling and hyphenation
@@ -1084,6 +1100,8 @@ function App() {
           onSetParentsField={(field, value) => updateWizardData('parents', field, value)}
           onAddParents={addParentsTo}
           onAddSibling={addSiblingTo}
+          lineageMode={lineageMode}
+          onToggleLineage={toggleLineage}
         />
   );
   return (
@@ -1459,6 +1477,9 @@ function App() {
           onBackgroundClick={onBackgroundClick}
           drawing={drawing}
           lang={drawLang}
+          lineageMode={lineageMode}
+          lineageHighlight={lineageHighlight}
+          onToggleLineage={toggleLineage}
           onUnionSelect={selectUnion}
           conditionKey={pedigreeData.conditionKey || []}
           patientName={doc.patientName || ''}

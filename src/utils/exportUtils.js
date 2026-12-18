@@ -65,10 +65,19 @@ export function prepareExportSvg(svg, { withoutPatientName = false, spec = null,
   clone.querySelectorAll?.('[data-node-id]').forEach((n) => {
     ['data-node-id', 'tabindex', 'role', 'aria-label'].forEach((a) => n.removeAttribute(a));
   });
-  // selection and dragging marks: the page stylesheet colours them, and a
-  // printed copy sits in the page (App.jsx handlePrint), so they go too
+  // selection, dragging and lineage focus marks: page stylesheet only, never exported (UXR-1 A5)
   clone.querySelectorAll?.('.node-group').forEach((n) => {
-    n.classList?.remove('node-selected', 'node-selected-secondary', 'dragging', 'drop-target');
+    n.classList?.remove(
+      'node-selected', 'node-selected-secondary', 'dragging', 'drop-target',
+      'node-lineage-hl', 'node-lineage-dim', 'node-lineage-ancestor',
+      'node-lineage-path-0', 'node-lineage-path-1', 'node-lineage-path-2', 'node-lineage-path-3',
+    );
+  });
+  clone.querySelectorAll?.('.has-lineage-focus, .lineage-hl, .lineage-dim').forEach((el) => {
+    el.classList?.remove(
+      'has-lineage-focus', 'lineage-hl', 'lineage-dim',
+      'lineage-path-0', 'lineage-path-1', 'lineage-path-2', 'lineage-path-3',
+    );
   });
   // sharing without the patient's name (labels and notes stay as they are)
   if (withoutPatientName) clone.querySelectorAll?.('.patient-header').forEach((n) => n.remove());

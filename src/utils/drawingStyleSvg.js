@@ -377,7 +377,8 @@ export function applyDrawingStyle(svg, spec) {
     }
     pen.setAttribute('stroke-linejoin', 'round');
     const isShape = el.classList.contains('pedigree-shape');
-    pen.setAttribute('class', `hand-stroke${isShape ? ' pedigree-shape-sketch' : ''}`);
+    const lineageCls = [...el.classList].filter((c) => c.startsWith('lineage-')).join(' ');
+    pen.setAttribute('class', `hand-stroke${isShape ? ' pedigree-shape-sketch' : ''}${lineageCls ? ` ${lineageCls}` : ''}`);
     el.setAttribute('stroke-opacity', '0');
     el.setAttribute('data-hand-hidden', '1');
     el.after(pen);

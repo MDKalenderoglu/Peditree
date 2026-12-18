@@ -6,7 +6,7 @@
  * independently of what this panel offers.
  */
 import { useState } from 'react';
-import { X, Trash2, ArrowLeft, ArrowRight, ChevronDown, ChevronUp } from 'lucide-react';
+import { X, Trash2, ArrowLeft, ArrowRight, ChevronDown, ChevronUp, GitBranch } from 'lucide-react';
 import { computeSiblingCreationPlan, computeUnionCreationPlan } from '../state/usePedigreeStore';
 import { AGE_EXAMPLE, shownAge } from '../utils/age';
 import { computePedigreeIds } from '../utils/pedigreeNumbering';
@@ -115,7 +115,7 @@ const DEGREE_OPTIONS = [
  * "Var" offers degree and path, and the shared ancestors are drawn from the
  * choice (wizard template, wizardAdapter.js).
  */
-function RelationshipChoice({ u, onSetBackground, onSetLineNote, parentsCons, graph }) {
+function RelationshipChoice({ u, onSetBackground, onSetLineNote, parentsCons, graph, lineageMode, onToggleLineage }) {
   const isParents = parentsCons && parentsCons.parents.unionId === u.id;
   const parents = isParents ? parentsCons.parents : null;
   const kin = parents ? parents.kinship : null;
@@ -135,7 +135,12 @@ function RelationshipChoice({ u, onSetBackground, onSetLineNote, parentsCons, gr
           {isParents && PATH_TEXT[parents.consanguinityPath] ? ` — ${t(PATH_TEXT[parents.consanguinityPath])}` : ''}.
         </span>
         {inbreeding}
-        {isParents && <span className="field-hint">Ortak atalar: {kin.ancestors.map(nameOf).join(', ')}</span>}
+        {isParents && <span className="field-hint">{t('Ortak atalar: {names}', { names: kin.ancestors.map(nameOf).join(', ') })}</span>}
+        {onToggleLineage && (
+          <button className={`ui-btn ui-btn-sm${lineageMode ? ' ui-btn-primary' : ''}`} onClick={onToggleLineage}>
+            <GitBranch size={14} aria-hidden="true" /> {lineageMode ? t('Soy yolunu kapat') : t('Soy yolunu vurgula')}
+          </button>
+        )}
       </div>
     );
   }
@@ -194,7 +199,7 @@ function RelationshipChoice({ u, onSetBackground, onSetLineNote, parentsCons, gr
 }
 
 /** One partnership: status (divorce/separation), consanguinity, children (couple card). */
-function UnionControls({ u, pcrs, onAddChild, onSetUnionStatus, onSetUnionRelationshipBackground, onSetLineNote, parentsCons, withChildren = true, graph, onSetChildlessness }) {
+function UnionControls({ u, pcrs, onAddChild, onSetUnionStatus, onSetUnionRelationshipBackground, onSetLineNote, parentsCons, withChildren = true, graph, onSetChildlessness, lineageMode, onToggleLineage }) {
   const children = pcrs.find(r => r.unionId === u.id)?.children || [];
   return (
     <>
@@ -214,7 +219,7 @@ function UnionControls({ u, pcrs, onAddChild, onSetUnionStatus, onSetUnionRelati
         );
       })()}
       {onSetUnionRelationshipBackground && (
-        <RelationshipChoice u={u} onSetBackground={onSetUnionRelationshipBackground} onSetLineNote={onSetLineNote} parentsCons={parentsCons} graph={graph} />
+        <RelationshipChoice u={u} onSetBackground={onSetUnionRelationshipBackground} onSetLineNote={onSetLineNote} parentsCons={parentsCons} graph={graph} lineageMode={lineageMode} onToggleLineage={onToggleLineage} />
       )}
       {/* NSGC: no children by choice / reason unknown (one bar) or infertile (two bars), shown while they have none */}
       {/* nothing chosen = not marked; a second tap on the chosen one takes it back, like Akrabalık */}
@@ -394,7 +399,7 @@ function MultiplesCard({ node, pedigreeData, displayNameFor, onAddMultiple, onSe
  * How two selected people are related, and the share of genes they have in
  * common (r = 2φ for people who are not inbred) — informational.
  */
-function PairKinship({ a, b, graph }) {
+function PairKinship({ a, b, graph, lineageMode, onToggleLineage }) {
   if (!graph || a.placeholder || b.placeholder) return null;
   const phi = kinshipCoefficient(graph, a.id, b.id);
   if (!phi) return null;
@@ -412,6 +417,11 @@ function PairKinship({ a, b, graph }) {
       <div className="card-title">{t('Akrabalık')}</div>
       <span className="field-hint">{what}</span>
       <span className="field-hint">{t('Ortak gen oranı (ortak atalardan kalıtılan aynı genlerin beklenen oranı):')} <b>{formatCoefficient(2 * phi)}</b></span>
+      {onToggleLineage && (
+        <button className={`ui-btn ui-btn-sm${lineageMode ? ' ui-btn-primary' : ''}`} onClick={onToggleLineage}>
+          <GitBranch size={14} aria-hidden="true" /> {lineageMode ? t('Soy yolunu kapat') : t('Soy yolunu vurgula')}
+        </button>
+      )}
     </div>
   );
 }
@@ -435,7 +445,7 @@ function MergeCard({ check, onMerge, ids }) {
   );
 }
 
-function TwoPersonActions({ node, node2, pedigreeData, onCreateUnion, onMakeSiblings, onClearSelection, unionProps, onSetMultipleBirth, bulk, merge }) {
+function TwoPersonActions({ node, node2, pedigreeData, onCreateUnion, onMakeSiblings, onClearSelection, unionProps, onSetMultipleBirth, bulk, merge, lineageMode, onToggleLineage }) {
   // Authoritative safety checks (self/duplicate, pregnancy loss, siblings,
   // cross-generation; two different parent unions cannot be merged).
   const allowSameSex = useViewSettings((st) => !!st.view.sameSexPartners);
@@ -464,7 +474,7 @@ function TwoPersonActions({ node, node2, pedigreeData, onCreateUnion, onMakeSibl
             <UnionControls u={couple} pcrs={pedigreeData.parentChildRelationships || []} {...unionProps} graph={pedigreeData} />
           </div>
         )}
-        {!couple && <PairKinship a={node} b={node2} graph={pedigreeData} />}
+        {!couple && <PairKinship a={node} b={node2} graph={pedigreeData} lineageMode={lineageMode} onToggleLineage={onToggleLineage} />}
         {siblings && onSetMultipleBirth && (
           <div className="card">
             <div className="card-title">{t('İkiz yap')}</div>
@@ -509,6 +519,7 @@ export default function IndividualEditor({
   onSetGroupCount, onSplitGroup, mergeCheck, onMergeGroup, adoptionInfo, onSetAdoption, reproInfo, onAddRepro, onRemoveRepro, onSetOwnGamete,
   wizardParents, onSetParentsField,
   selectedNodes = [], onUpdateMany, onSetFindingStatusMany, onAddFindingMany,
+  lineageMode = false, onToggleLineage = null,
 }) {
   const { panel } = usePanelPrefs();
   const tip = usePanelTip();
@@ -549,8 +560,8 @@ export default function IndividualEditor({
     return (
       <TwoPersonActions node={node} node2={node2} pedigreeData={pedigreeData}
         onCreateUnion={onCreateUnion} onMakeSiblings={onMakeSiblings} onClearSelection={onClearSelection}
-        unionProps={{ onAddChild, onSetUnionStatus, onSetUnionRelationshipBackground, onSetLineNote, parentsCons, onSetChildlessness }} onSetMultipleBirth={onSetMultipleBirth}
-        bulk={bulk} merge={merge} />
+        unionProps={{ onAddChild, onSetUnionStatus, onSetUnionRelationshipBackground, onSetLineNote, parentsCons, onSetChildlessness, lineageMode, onToggleLineage }} onSetMultipleBirth={onSetMultipleBirth}
+        bulk={bulk} merge={merge} lineageMode={lineageMode} onToggleLineage={onToggleLineage} />
     );
   }
   if (!node) return null;
