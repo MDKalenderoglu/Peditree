@@ -213,6 +213,11 @@ function DrawingSection() {
           more={t('İki kadın ya da iki erkek eş olarak eklenebilir. Bu çiftlerin biyolojik çocukları donörle (sperm donörü; yumurta donörü ya da taşıyıcı anne) ya da evlat edinilmiş olarak eklenir. Eşlerin doğumda atanan cinsiyetleri farklıysa (AMAB / AFAB) çocuk doğrudan eklenebilir.')}>
           <Switch checked={!!view.sameSexPartners} label={t('Aynı cinsiyetten eşler')} onChange={(v) => setView({ sameSexPartners: v })} />
         </Row>
+        {/* clinician decision 2026-12-21: auto-add a partner when adopting to a single relative; may be turned off */}
+        <Row title={t('Evlat edinmede eş otomatik eklensin')} hint={t('Tek akraba seçilince yanına eş eklenir')}
+          more={t('Açıkken, eşi çizilmemiş bir akraba evlat edinen olarak seçildiğinde yanına otomatik bir eş eklenir ve kesikli çizgi çiftten iner. Kapatıldığında yeni eş eklenmez; kesikli çizgi doğrudan o kişiden iner.')}>
+          <Switch checked={view.adoptiveAutoSpouse !== false} label={t('Evlat edinmede eş otomatik eklensin')} onChange={(v) => setView({ adoptiveAutoSpouse: v })} />
+        </Row>
       </div>
       <div className="set-block">
         <div className="set-block-title">{t('Çizimdeki yazıların yazı tipi')}</div>

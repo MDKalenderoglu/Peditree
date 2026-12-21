@@ -468,6 +468,13 @@ textarea.input { height: auto; min-height: 60px; max-height: 40vh; padding: 7px 
 .lineage-banner-close:hover { background: var(--sunken); color: var(--ink); }
 .lineage-banner-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 
+/* Double-click symbol number input (clinician 2026-12-21): compact, centered directly on the symbol */
+.inline-edit.inline-edit-count {
+  height: 32px; padding: 0 4px; text-align: center; font-size: 16px; font-weight: 700;
+  border: 2px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface);
+  color: var(--ink); box-shadow: var(--shadow-pop);
+}
+
 /* settings (App.jsx): at the right end of the toolbar */
 .keys-popover.settings-popover { width: 360px; max-width: calc(100vw - 24px); max-height: calc(100vh - 110px); overflow-y: auto; gap: 14px; }
 .settings-group { display: flex; flex-direction: column; gap: 7px; }

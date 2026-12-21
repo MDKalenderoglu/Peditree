@@ -133,7 +133,7 @@ export function deriveConsanguinity(graph) {
 export function clearChildlessWithChildren(graph) {
   const withKids = new Set([
     ...graph.parentChildRelationships.filter((r) => r.children.length).map((r) => r.unionId),
-    ...(graph.socialParentLinks || []).map((l) => l.unionId),
+    ...(graph.socialParentLinks || []).map((l) => l.unionId).filter(Boolean),
   ]);
   for (const u of graph.unions) {
     if (u.childless && withKids.has(u.id)) { delete u.childless; delete u.childlessReason; }

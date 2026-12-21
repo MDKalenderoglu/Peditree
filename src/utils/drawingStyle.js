@@ -83,7 +83,8 @@ export const fontById = (id) => DRAWING_FONTS.find(f => f.id === id) || DRAWING_
 // tourOffer: the first opening offers the guided tour, until it is started or put off (2026-11-09)
 // touchMode: the touch screen for a phone ('auto': on a phone; 'on' / 'off'; clinician request 2026-11-10)
 // sameSexPartners: same-sex partners may be made (clinician decision 2026-11-10; off unless chosen)
-export const DEFAULT_VIEW = { drawStyle: 'standard', fontId: 'standard', plainNumbers: true, exportAs: 'screen', openHelp: true, textSize: 100, paper: 'plain', carrierMark: 'half', carrierMarkV: 2, theme: 'indigo', mode: 'system', ringClear: 5, panelWidth: 0, tourOffer: true, sameSexPartners: false, touchMode: 'auto' };
+// adoptiveAutoSpouse: when adopting to a single relative (no partner drawn), auto-add a partner (clinician decision 2026-12-21; on by default, off draws a dashed line directly from that person)
+export const DEFAULT_VIEW = { drawStyle: 'standard', fontId: 'standard', plainNumbers: true, exportAs: 'screen', openHelp: true, textSize: 100, paper: 'plain', carrierMark: 'half', carrierMarkV: 2, theme: 'indigo', mode: 'system', ringClear: 5, panelWidth: 0, tourOffer: true, sameSexPartners: false, adoptiveAutoSpouse: true, touchMode: 'auto' };
 
 /**
  * Day or night (clinician 2026-11-11: users found the screen too white): 'system' follows the device.
@@ -175,6 +176,7 @@ export function normalizeView(v) {
     panelWidth: panelWidthOf(o),
     tourOffer: o.tourOffer !== false,
     sameSexPartners: o.sameSexPartners === true,
+    adoptiveAutoSpouse: o.adoptiveAutoSpouse !== false,
     // 'always' since 2026-11-12: an 'on' stored before was chosen under the word "Açık", read as "light" beside day
     // and night, and kept computers on the phone screen (clinician report 2026-11-12) — it opens as 'auto'
     touchMode: ['always', 'off'].includes(o.touchMode) ? o.touchMode : 'auto',

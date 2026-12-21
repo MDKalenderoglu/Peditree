@@ -747,6 +747,40 @@ function routeRelativeAdoption(graph, edges, xPos, yPos) {
   const half = PCL_NODE_HALF;
   for (const l of graph.socialParentLinks || []) {
     if (l.kind !== 'adoptive' || !bio.has(l.childId) || xPos[l.childId] === undefined) continue;
+    const cx = xPos[l.childId], cy = yPos[l.childId];
+    const stem = edges.find((e) => e.type === 'childStem' && e.childId === l.childId);
+    const levelY = (stem ? Math.min(stem.y1, stem.y2) : cy - half - 30) - ADOPT_ABOVE;
+
+    if (l.personId && !l.unionId) {
+      if (xPos[l.personId] === undefined) continue;
+      const px = xPos[l.personId], py = yPos[l.personId];
+      const dir = cx >= px ? 1 : -1;
+      const ex = cx - dir * ADOPT_OFFSET;
+      const common = { type: 'adoptiveDescent', descentKind: 'adoptive', personId: l.personId, childId: l.childId };
+      if (py + half < levelY) {
+        const blocked = (x) => Object.keys(xPos).some((id) => id !== l.personId && yPos[id] > py && yPos[id] < levelY + half
+          && Math.abs(xPos[id] - x) < half + 6);
+        let sx = px;
+        for (let k = 1; k <= 12 && blocked(sx); k++) sx = px + dir * k * 12;
+        if (Math.abs(sx - px) > 0.5) {
+          edges.push({ ...common, x1: px, y1: py + half, x2: px, y2: py + half + 8 });
+          edges.push({ ...common, x1: px, y1: py + half + 8, x2: sx, y2: py + half + 8 });
+          edges.push({ ...common, x1: sx, y1: py + half + 8, x2: sx, y2: levelY });
+        } else {
+          edges.push({ ...common, x1: sx, y1: py + half, x2: sx, y2: levelY });
+        }
+        if (Math.abs(ex - sx) > 0.5) edges.push({ ...common, x1: sx, y1: levelY, x2: ex, y2: levelY });
+        edges.push({ ...common, x1: ex, y1: levelY, x2: ex, y2: cy - half });
+      } else {
+        const sx = px + dir * (half + 8);
+        edges.push({ ...common, x1: px + dir * half, y1: py, x2: sx, y2: py });
+        edges.push({ ...common, x1: sx, y1: py, x2: sx, y2: levelY });
+        if (Math.abs(ex - sx) > 0.5) edges.push({ ...common, x1: sx, y1: levelY, x2: ex, y2: levelY });
+        edges.push({ ...common, x1: ex, y1: levelY, x2: ex, y2: cy - half });
+      }
+      continue;
+    }
+
     const u = (graph.unions || []).find((x) => x.id === l.unionId);
     if (!u || u.partners.some((p) => xPos[p] === undefined)) continue;
     const [a, b] = u.partners;
@@ -758,10 +792,7 @@ function routeRelativeAdoption(graph, edges, xPos, yPos) {
     const lineLo = level ? Math.min(level.x1, level.x2) : Math.min(xPos[a], xPos[b]);
     const lineHi = level ? Math.max(level.x1, level.x2) : Math.max(xPos[a], xPos[b]);
     const mid = (lineLo + lineHi) / 2;
-    const cx = xPos[l.childId], cy = yPos[l.childId];
     const dir = cx >= mid ? 1 : -1;
-    const stem = edges.find((e) => e.type === 'childStem' && e.childId === l.childId);
-    const levelY = (stem ? Math.min(stem.y1, stem.y2) : cy - half - 30) - ADOPT_ABOVE;
     // leave beside the middle, stepping aside of any symbol between the rows
     const blocked = (x) => Object.keys(xPos).some((id) => yPos[id] > uy && yPos[id] < levelY + half
       && Math.abs(xPos[id] - x) < half + 6);

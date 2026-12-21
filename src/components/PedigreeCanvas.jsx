@@ -26,7 +26,7 @@
 
 import { useEffect, useRef, useState, useCallback, useMemo, forwardRef } from 'react';
 import * as d3 from 'd3';
-import { GitBranch, X } from 'lucide-react';
+import { GitBranch, X, MousePointerClick } from 'lucide-react';
 import { fillFor, displayStyles, isUnnamedAffected, CARRIER_FILL } from '../graph/conditionKey';
 import { matchEdgeHighlight } from '../graph/lineageHighlight';
 import { formatCoefficient } from '../graph/kinship';
@@ -192,12 +192,13 @@ function drawStroke(g, edge, dx = 0, dy = 0, cls = 'edge-stroke') {
 // belt-and-suspenders fallback for exportUtils.js and for tests/tools
 // that query the DOM directly.
 const PedigreeCanvas = forwardRef(function PedigreeCanvas(
-  { nodes, edges, selectedNodeId, selectedNodeId2, selectedIds = [], onNodeSelect, onUnionSelect, conditionKey = [], renderQuickBar, patientName = '', onEditText, multiSelect = false, focusTick = 0, onNodeDrop, onBackgroundClick, drawing = null, lang = 'tr', keepAbove = null, lineageMode = false, lineageHighlight = null, onToggleLineage = null },
+  { nodes, edges, selectedNodeId, selectedNodeId2, selectedIds = [], onNodeSelect, onUnionSelect, conditionKey = [], renderQuickBar, patientName = '', onEditText, multiSelect = false, focusTick = 0, onNodeDrop, onBackgroundClick, drawing = null, lang = 'tr', keepAbove = null, lineageMode = false, lineageHighlight = null, onToggleLineage = null, pickingAdoptive = null, onPickAdoptiveTarget = null, onCancelPickAdoptive = null },
   forwardedRef
 ) {
   const svgRef = useRef(null);
   const focusTickRef = useRef(0);
   const lastNodesRef = useRef(null);
+  const lastNodeClickRef = useRef({ id: null, at: 0 });
   const boxRef = useRef(null);
   // where the quick-add bar sits: under the single selected person's symbol
   // Every text on the page can be corrected where it stands (clinician
@@ -473,7 +474,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
       return m.highlighted ? `lineage-hl lineage-path-${m.pathIndex}` : 'lineage-dim';
     };
     const edgeClass = (edge, extra = '') => ['edge-stroke', extra, edgeFocus(edge)].filter(Boolean).join(' ');
-    const g = svg.append('g').attr('class', lineageOn ? 'pedigree-viewport has-lineage-focus' : 'pedigree-viewport');
+    const g = svg.append('g').attr('class', ['pedigree-viewport', lineageOn && 'has-lineage-focus', pickingAdoptive && 'is-picking-adoptive'].filter(Boolean).join(' '));
 
     // =====================
     // DRAW EDGES
@@ -636,17 +637,25 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
 
     // Relationship lines are clickable (selects the couple). Wide transparent
     // hit lines, screen only: export removes '.ui-only'.
-    if (onUnionSelect) {
+    if (onUnionSelect || (pickingAdoptive && onPickAdoptiveTarget)) {
       edges.filter(e => e.unionId && ['union', 'consanguineousUnion', 'consanguineousUnionUnresolved'].includes(e.type))
         .forEach(edge => {
+          const canPick = !pickingAdoptive || pickingAdoptive.eligibleUnionIds?.has(edge.unionId);
           g.append('path')
-            .attr('class', 'ui-only union-hit')
+            .attr('class', `ui-only union-hit${pickingAdoptive && canPick ? ' adoptive-pick-union' : ''}`)
             .attr('data-union', edge.unionId)
             .attr('d', connectorPath(edge.x1, edge.y1, edge.x2, edge.y2, edge.bridges))
             .attr('stroke', 'transparent').attr('stroke-width', 12).attr('fill', 'none')
-            .style('cursor', 'pointer').style('pointer-events', 'stroke')
-            .on('click', (event) => { event.stopPropagation(); onUnionSelect(edge.unionId); })
-            .append('title').text(t('İlişkiyi düzenle'));
+            .style('cursor', canPick ? 'pointer' : 'not-allowed').style('pointer-events', 'stroke')
+            .on('click', (event) => {
+              event.stopPropagation();
+              if (pickingAdoptive && onPickAdoptiveTarget) {
+                if (canPick) onPickAdoptiveTarget({ unionId: edge.unionId });
+                return;
+              }
+              if (onUnionSelect) onUnionSelect(edge.unionId);
+            })
+            .append('title').text(pickingAdoptive ? t('Evlat edinen çift olarak seç') : t('İlişkiyi düzenle'));
         });
     }
 
@@ -783,10 +792,13 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
             cls += ' node-lineage-dim';
           }
         }
+        if (pickingAdoptive) {
+          cls += pickingAdoptive.eligiblePersonIds?.has(d.id) ? ' adoptive-pick-candidate' : ' adoptive-pick-disabled';
+        }
         return cls;
       })
       .attr('transform', d => `translate(${d.x},${d.y})`)
-      .style('cursor', 'pointer')
+      .style('cursor', d => (pickingAdoptive && !pickingAdoptive.eligiblePersonIds?.has(d.id) ? 'not-allowed' : 'pointer'))
       // keyboard: Tab reaches each person, Enter / Space selects (tablet
       // with a keyboard too; clinician request 2026-10-25)
       .attr('data-node-id', d => d.id)
@@ -800,15 +812,45 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
       ].filter(Boolean).join(', '))
       .on('click', (event, d) => {
         event.stopPropagation();
+        if (pickingAdoptive && onPickAdoptiveTarget) {
+          if (pickingAdoptive.eligiblePersonIds?.has(d.id)) onPickAdoptiveTarget({ personId: d.id });
+          return;
+        }
+        const additive = event.metaKey || event.ctrlKey || event.shiftKey || multiSelect;
+        // Click #1 selects the node and redraws the SVG (recreating <g>), which prevents
+        // browsers from firing a native dblclick on the new DOM node; detect real browser
+        // double-clicks via event.detail >= 2 or rapid trusted same-node clicks across redraws.
+        const now = Date.now();
+        const prev = lastNodeClickRef.current;
+        const isDouble = !additive && (event.detail >= 2 || (event.isTrusted && prev.id === d.id && now - prev.at <= 400));
+        if (isDouble) {
+          lastNodeClickRef.current = { id: null, at: 0 };
+          const shapeEl = event.currentTarget.querySelector('.pedigree-shape') || event.currentTarget;
+          startEdit('groupCount', d.id, isGroup(d) ? String(d.count) : '', shapeEl);
+          return;
+        }
+        lastNodeClickRef.current = additive ? { id: null, at: 0 } : { id: d.id, at: now };
         // Cmd-click (Mac) or Ctrl-click (Windows/Linux), Shift-click, or a tap
         // in the multi-select mode (tablet) adds to the selection instead of
         // replacing it — see usePedigreeStore.js's selectIndividual(id, { additive }).
-        onNodeSelect(d.id, { additive: event.metaKey || event.ctrlKey || event.shiftKey || multiSelect });
+        onNodeSelect(d.id, { additive });
+      })
+      // double-click a symbol to type or clear the number inside (NSGC multiple individuals; clinician 2026-12-21)
+      .on('dblclick', (event, d) => {
+        event.stopPropagation();
+        if (pickingAdoptive) return;
+        lastNodeClickRef.current = { id: null, at: 0 };
+        const shapeEl = event.currentTarget.querySelector('.pedigree-shape') || event.currentTarget;
+        startEdit('groupCount', d.id, isGroup(d) ? String(d.count) : '', shapeEl);
       })
       .on('keydown', (event, d) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
         event.stopPropagation();
+        if (pickingAdoptive && onPickAdoptiveTarget) {
+          if (pickingAdoptive.eligiblePersonIds?.has(d.id)) onPickAdoptiveTarget({ personId: d.id });
+          return;
+        }
         onNodeSelect(d.id, { additive: event.shiftKey || multiSelect });
       });
 
@@ -1249,7 +1291,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
     svg.on('dblclick.zoom', null);
     // a click on the empty drawing (people, lines and texts stop theirs; a
     // pan never ends in a click) — App steps back one level
-    svg.on('click.background', () => onBackgroundClick && onBackgroundClick());
+    svg.on('click.background', () => { lastNodeClickRef.current = { id: null, at: 0 }; onBackgroundClick && onBackgroundClick(); });
     // a pen (Apple Pencil, a Windows or Android stylus; clinician report 2026-11-10): it reports a pixel or
     // two of movement in every tap, and the pan above cancels such a touch, so the click never came — the
     // ring did not open. A short, nearly still pen tap is turned into a click on what it touched; the
@@ -1307,7 +1349,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
     }
 
 
-  }, [nodes, edges, selectedNodeId, selectedNodeId2, selectedIds, onNodeSelect, onUnionSelect, conditionKey, placeQuickBar, patientName, startEdit, multiSelect, focusTick, onNodeDrop, onBackgroundClick, drawing, fontsTick, lang, holdPlace, notePlace, lineageMode, lineageHighlight]);
+  }, [nodes, edges, selectedNodeId, selectedNodeId2, selectedIds, onNodeSelect, onUnionSelect, conditionKey, placeQuickBar, patientName, startEdit, multiSelect, focusTick, onNodeDrop, onBackgroundClick, drawing, fontsTick, lang, holdPlace, notePlace, lineageMode, lineageHighlight, pickingAdoptive, onPickAdoptiveTarget]);
 
   // the drawing area changes size (window, side panel): the drawing moves on
   // screen, and the paper with it
@@ -1430,7 +1472,18 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
 
   return (
     <div ref={boxRef} style={{ width: '100%', height: '100%', position: 'relative' }}>
-      {lineageSummary && (
+      {pickingAdoptive ? (
+        <div className="lineage-banner adoptive-pick-banner" role="status" aria-live="polite">
+          <MousePointerClick size={14} className="lineage-banner-icon" aria-hidden="true" />
+          <div className="lineage-banner-body">
+            <span className="lineage-banner-title">{t('Evlat edinen seçimi')}</span>
+            <span className="lineage-banner-detail">{t('{child} kişisini evlat edinen kişiye ya da çift çizgisine tıklayın.', { child: pickingAdoptive.childLabel })}</span>
+          </div>
+          {onCancelPickAdoptive && (
+            <button className="ui-btn ui-btn-sm" onClick={onCancelPickAdoptive}>{t('İptal')}</button>
+          )}
+        </div>
+      ) : lineageSummary && (
         <div className={`lineage-banner lineage-banner-${lineageSummary.tone}`} role="status" aria-live="polite">
           <GitBranch size={14} className="lineage-banner-icon" aria-hidden="true" />
           <div className="lineage-banner-body">
@@ -1468,10 +1521,25 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
         ref={attachSvgRef}
         width="100%"
         height="100%"
-        style={{ cursor: 'grab' }}
+        style={{ cursor: pickingAdoptive ? 'crosshair' : 'grab' }}
       />
-      {anchor && renderQuickBar && !editing && renderQuickBar(anchor, panBy)}
+      {anchor && renderQuickBar && !editing && !pickingAdoptive && renderQuickBar(anchor, panBy)}
       {editing && (() => {
+        if (editing.kind === 'groupCount') {
+          return (
+            <input className="input inline-edit inline-edit-count" autoFocus defaultValue={editing.value}
+              placeholder="2–99"
+              aria-label={t('Sembol içindeki kişi sayısı (2–99 ya da n; silmek için boş bırakın)')}
+              title={t('2 ile 99 arasında bir sayı ya da n yazın; silmek için boş bırakıp Enter’a basın')}
+              style={{ left: editing.x + editing.w / 2 - 24, top: editing.y + editing.h / 2 - 16, width: 48 }}
+              onFocus={e => e.currentTarget.select()}
+              onKeyDown={e => {
+                if (e.key === 'Enter') finishEdit(e.currentTarget.value);
+                if (e.key === 'Escape') { committed.current = true; setEditing(null); }
+              }}
+              onBlur={e => finishEdit(e.currentTarget.value)} />
+          );
+        }
         const hint = editing.kind !== 'childlessReason' ? undefined
           : editing.mark === 'infertile' ? t('Sebep (örn. azospermi)') : t('Sebep (örn. tercih)');
         // as wide as what it holds (or its hint) needs, the ring's finding box's look (clinician 2026-11-12)

@@ -268,3 +268,13 @@ body {
     transition: none;
   }
 }
+
+/* Canvas pick mode for relative adoption (clinician 2026-12-21): page stylesheet only, never exported */
+.pedigree-viewport.is-picking-adoptive .node-group.adoptive-pick-disabled {
+  opacity: 0.28;
+}
+.pedigree-viewport.is-picking-adoptive .node-group.adoptive-pick-candidate:hover > .pedigree-shape,
+.pedigree-viewport.is-picking-adoptive .node-group.adoptive-pick-candidate:hover > .pedigree-shape-sketch {
+  stroke: var(--accent);
+  stroke-width: 3.2px;
+}

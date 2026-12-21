@@ -72,7 +72,7 @@ export function affectedPeople(prevGraph, graph) {
     const reordered = kept.join('|') !== a.filter((c) => sb.has(c)).join('|');
     (reordered ? [...a, ...b] : [...added, ...removed]).forEach(add);
   }
-  const links = (g) => new Set((g.socialParentLinks || []).map((l) => `${l.childId}|${l.unionId}|${l.kind}`));
+  const links = (g) => new Set((g.socialParentLinks || []).map((l) => `${l.childId}|${l.unionId || l.personId}|${l.kind}`));
   const pl = links(prevGraph), cl = links(graph);
   for (const k of new Set([...pl, ...cl])) {
     if (pl.has(k) && cl.has(k)) continue;

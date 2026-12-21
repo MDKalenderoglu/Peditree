@@ -101,10 +101,11 @@ export function validateGraphStructure(graph, { retired = [] } = {}) {
   const adoptive = new Map();
   for (const l of graph.socialParentLinks || []) {
     if (l.kind !== 'adoptive') continue;
+    const targetId = l.unionId || l.personId;
     if (adoptive.has(l.childId)) err('ADOPTION_MULTIPLE', t('Bir kişinin en fazla bir evlat edinen ailesi olabilir.'), [l.childId]);
-    adoptive.set(l.childId, l.unionId);
-    const parents = idx.unionById.get(l.unionId)?.partners || [];
-    if (parents.some((p) => ancestorsOf(graph, p, idx).has(l.childId))) err('ADOPTION_BY_DESCENDANT', t('Bir kişi kendi soyundan gelen biri tarafından evlat edinilemez.'), [l.childId, l.unionId]);
+    adoptive.set(l.childId, targetId);
+    const parents = l.unionId ? (idx.unionById.get(l.unionId)?.partners || []) : (l.personId ? [l.personId] : []);
+    if (parents.some((p) => ancestorsOf(graph, p, idx).has(l.childId))) err('ADOPTION_BY_DESCENDANT', t('Bir kişi kendi soyundan gelen biri tarafından evlat edinilemez.'), [l.childId, targetId]);
     const child = idx.byId.get(l.childId);
     if (child && (isPregnancy(child) || child.placeholder)) err('ADOPTION_KIND', t('Gebelik ya da belirtilmemiş ebeveyn evlat edinilmiş olarak işaretlenemez.'), [l.childId]);
   }
@@ -198,13 +199,28 @@ export function validateGraphStructure(graph, { retired = [] } = {}) {
 
   const seenLink = new Set();
   for (const l of graph.socialParentLinks || []) {
-    const ids = [l.childId, l.unionId];
+    const targetId = l.unionId || l.personId;
+    const ids = [l.childId, targetId].filter(Boolean);
     if (!idx.byId.has(l.childId)) err('SOCIAL_LINK_MISSING_CHILD', t('Sosyal ebeveynlik kaydındaki çocuk çizimde bulunamadı ({childId}).', { childId: l.childId }), ids);
-    if (!idx.unionById.has(l.unionId)) err('SOCIAL_LINK_MISSING_UNION', t('Sosyal ebeveynlik kaydındaki çift çizimde bulunamadı ({unionId}).', { unionId: l.unionId }), ids);
     if (!SOCIAL_LINK_KINDS.includes(l.kind)) err('SOCIAL_LINK_KIND', t('Bilinmeyen sosyal ebeveynlik türü: {kind}.', { kind: l.kind }), ids);
-    if (idx.bioParentUnion.get(l.childId) === l.unionId) err('SOCIAL_LINK_DUPLICATES_BIOLOGICAL', t('Aynı çift hem biyolojik hem de sosyal ebeveyn olarak bağlanmış.'), ids);
-    if ((idx.unionById.get(l.unionId)?.partners || []).includes(l.childId)) err('CHILD_IS_OWN_PARENT', t('Bir kişi kendi sosyal ebeveynlerinin oluşturduğu çiftin eşi olamaz ({childId}).', { childId: l.childId }), ids);
-    const key = `${l.childId}|${l.unionId}`;
+    if (l.unionId) {
+      if (!idx.unionById.has(l.unionId)) err('SOCIAL_LINK_MISSING_UNION', t('Sosyal ebeveynlik kaydındaki çift çizimde bulunamadı ({unionId}).', { unionId: l.unionId }), ids);
+      if (idx.bioParentUnion.get(l.childId) === l.unionId) err('SOCIAL_LINK_DUPLICATES_BIOLOGICAL', t('Aynı çift hem biyolojik hem de sosyal ebeveyn olarak bağlanmış.'), ids);
+      if ((idx.unionById.get(l.unionId)?.partners || []).includes(l.childId)) err('CHILD_IS_OWN_PARENT', t('Bir kişi kendi sosyal ebeveynlerinin oluşturduğu çiftin eşi olamaz ({childId}).', { childId: l.childId }), ids);
+    } else if (l.personId) {
+      const parent = idx.byId.get(l.personId);
+      if (!parent) err('SOCIAL_LINK_MISSING_PERSON', t('Sosyal ebeveynlik kaydındaki kişi çizimde bulunamadı ({personId}).', { personId: l.personId }), ids);
+      else if (parent.placeholder || isPregnancy(parent) || isGroup(parent)) err('ADOPTION_KIND', t('Gebelik, belirtilmemiş ebeveyn ya da sayılı sembol evlat edinen olarak seçilemez.'), ids);
+      if (l.personId === l.childId) err('CHILD_IS_OWN_PARENT', t('Bir kişi kendisini evlat edinemez.'), ids);
+      const bioUid = idx.bioParentUnion.get(l.childId);
+      if (bioUid && (idx.unionById.get(bioUid)?.partners || []).includes(l.personId)) {
+        err('SOCIAL_LINK_DUPLICATES_BIOLOGICAL', t('Evlat edinen kişi, çocuğun kendi biyolojik ebeveyni olamaz.'), ids);
+      }
+      if (!bioUid) err('ADOPTED_SINGLE_NO_PARENTS', t('Tek kişiye evlat verilme için çocuğun biyolojik ebeveynlerinin çizimde yer alması gerekir.'), ids);
+    } else {
+      err('SOCIAL_LINK_MISSING_UNION', t('Sosyal ebeveynlik kaydındaki çift çizimde bulunamadı ({unionId}).', { unionId: String(l.unionId) }), ids);
+    }
+    const key = l.unionId ? `${l.childId}|${l.unionId}` : `${l.childId}|p:${l.personId}`;
     if (seenLink.has(key)) err('SOCIAL_LINK_DUPLICATE', t('Aynı sosyal ebeveynlik kaydı iki kez girilmiş.'), ids);
     seenLink.add(key);
   }

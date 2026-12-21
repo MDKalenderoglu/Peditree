@@ -52,7 +52,7 @@ function parentage(graph) {
   }
   // a child adopted in, with no biological parents drawn: the adoptive couple
   for (const l of graph.socialParentLinks || []) {
-    if (parents.has(l.childId) || l.kind !== 'adoptive') continue;
+    if (parents.has(l.childId) || l.kind !== 'adoptive' || !l.unionId) continue;
     const u = unionById.get(l.unionId);
     if (u) parents.set(l.childId, u.partners.slice());
   }

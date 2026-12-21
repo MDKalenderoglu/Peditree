@@ -16,11 +16,11 @@ import DraftField from './components/DraftField';
 import { nextPerson, ringKeysFor } from './utils/keyboardNav';
 import { useT, useLang, t as tNow, tk, currentLang, drawingLangOf } from './i18n';
 import { toPed } from './graph/ped';
-import { mergeIntoGroup as checkMerge } from './graph/ops';
+import { mergeIntoGroup as checkMerge, parseGroupCount } from './graph/ops';
 import SettingsDialog from './components/SettingsDialog';
 import RelationChooser from './components/RelationChooser';
 import Tour, { TourFamily } from './components/Tour';
-import { withGeneticLine, subjectOf, adoptionOf, ancestorsOf, REPRO_LABEL, EGG_SOURCE, CARRIER_ROLES, ART_DONOR_RELATION, isPregnancy, sameReproductiveSex, ownGameteOf } from './graph/model';
+import { withGeneticLine, subjectOf, adoptionOf, ancestorsOf, REPRO_LABEL, EGG_SOURCE, CARRIER_ROLES, ART_DONOR_RELATION, isPregnancy, isGroup, sameReproductiveSex, ownGameteOf } from './graph/model';
 import { clinicalNamer } from './utils/clinicalNotices';
 import { useViewSettings, drawingSpec, exportSpec, embeddedFontCss, ringAlphaOf, shownMode, PANEL_WIDTH } from './utils/drawingStyle';
 import { ProductInfo, LicenseInfo, CitationInfo, FeedbackInfo } from './components/AboutParts';
@@ -569,19 +569,58 @@ function App() {
   const selectedNode = pedigreeData.individuals.find(i => i.id === selectedId);
   const selectedNode2 = pedigreeData.individuals.find(i => i.id === selectedId2);
   const selectedNodes = (selectedIds || []).map(id => pedigreeData.individuals.find(i => i.id === id)).filter(Boolean);
-  // adoption card: the person's adoption and the couples that may adopt them
+  // Canvas pick mode for "Evlat verildi → Pedigriden seç" (clinician 2026-12-21): active only while on the same doc & selection
+  const [pickingAdoptiveState, setPickingAdoptiveState] = React.useState(null);
+  const pickingAdoptiveFor = pickingAdoptiveState && pickingAdoptiveState.docId === doc.docId && pickingAdoptiveState.childId === selectedId
+    ? pickingAdoptiveState.childId : null;
+
+  // adoption card: the person's adoption, drawn couples AND eligible single relatives (clinician 2026-12-21)
   // (not the own parents, their own couples or a descendant's)
   const adoptionInfo = React.useMemo(() => {
     if (!selectedId) return null;
     const g = doc.graph;
     const bioRel = g.parentChildRelationships.find(r => r.children.includes(selectedId));
-    const { unionName } = clinicalNamer(pedigreeData);
+    const bioPartners = bioRel ? (g.unions.find(u => u.id === bioRel.unionId)?.partners || []) : [];
+    const { nameOf, unionName } = clinicalNamer(pedigreeData);
     const couples = g.unions
       .filter(u => u.id !== bioRel?.unionId && !u.partners.includes(selectedId)
         && !u.partners.some(p => ancestorsOf(g, p).has(selectedId)))
       .map(u => ({ id: u.id, name: unionName(u.id) }));
-    return { current: adoptionOf(g, selectedId), couples, hasParents: !!bioRel };
+    const inUnion = new Set(g.unions.flatMap(u => u.partners || []));
+    const eligiblePerson = (i) => i.id !== selectedId && !bioPartners.includes(i.id)
+      && !i.placeholder && !isPregnancy(i) && !isGroup(i) && i.relation !== ART_DONOR_RELATION
+      && !ancestorsOf(g, i.id).has(selectedId);
+    const singles = g.individuals
+      .filter(i => !inUnion.has(i.id) && eligiblePerson(i))
+      .map(i => ({ id: i.id, name: nameOf(i.id) }));
+    const eligiblePersonIds = new Set(g.individuals.filter(eligiblePerson).map(i => i.id));
+    const eligibleUnionIds = new Set(couples.map(c => c.id));
+    return {
+      current: adoptionOf(g, selectedId),
+      couples,
+      singles,
+      hasParents: !!bioRel,
+      hasCandidates: eligiblePersonIds.size > 0 || eligibleUnionIds.size > 0,
+      eligiblePersonIds,
+      eligibleUnionIds,
+    };
   }, [doc, selectedId, pedigreeData]);
+  const pickingAdoptive = React.useMemo(() => {
+    if (!pickingAdoptiveFor || !adoptionInfo || selectedId !== pickingAdoptiveFor) return null;
+    const { nameOf } = clinicalNamer(pedigreeData);
+    return {
+      childId: pickingAdoptiveFor,
+      childLabel: nameOf(pickingAdoptiveFor),
+      eligiblePersonIds: adoptionInfo.eligiblePersonIds,
+      eligibleUnionIds: adoptionInfo.eligibleUnionIds,
+    };
+  }, [pickingAdoptiveFor, adoptionInfo, selectedId, pedigreeData]);
+  const handlePickAdoptiveTarget = React.useCallback((target) => {
+    if (!pickingAdoptiveFor) return;
+    const res = setAdoption(pickingAdoptiveFor, target.unionId || { personId: target.personId });
+    if (res && res.ok) setPickingAdoptiveState(null);
+  }, [pickingAdoptiveFor, setAdoption]);
+  const cancelPickAdoptive = React.useCallback(() => setPickingAdoptiveState(null), []);
   // assisted reproduction card: this child's donors / carrier, whom this person is a donor for, who could be one
   const reproInfo = React.useMemo(() => {
     if (!selectedId) return null;
@@ -1024,6 +1063,7 @@ function App() {
   // person stays selected, then the selection goes (clinician request 2026-10-27)
   const ringShown = !!selectedNode && !selectedNode.placeholder && !selectedNode2 && (selectedIds || []).length <= 1 && !ringHidden;
   function stepBack() {
+    if (pickingAdoptiveFor) { setPickingAdoptiveState(null); return; }
     if (ringShown && ringRef.current?.back()) return;
     if (ringShown) { setRingHidden(true); return; }
     clearSelection();
@@ -1102,6 +1142,9 @@ function App() {
           onAddSibling={addSiblingTo}
           lineageMode={lineageMode}
           onToggleLineage={toggleLineage}
+          pickingAdoptive={!!pickingAdoptive}
+          onStartPickAdoptive={() => selectedId && setPickingAdoptiveState({ childId: selectedId, docId: doc.docId })}
+          onCancelPickAdoptive={cancelPickAdoptive}
         />
   );
   return (
@@ -1480,6 +1523,9 @@ function App() {
           lineageMode={lineageMode}
           lineageHighlight={lineageHighlight}
           onToggleLineage={toggleLineage}
+          pickingAdoptive={pickingAdoptive}
+          onPickAdoptiveTarget={handlePickAdoptiveTarget}
+          onCancelPickAdoptive={cancelPickAdoptive}
           onUnionSelect={selectUnion}
           conditionKey={pedigreeData.conditionKey || []}
           patientName={doc.patientName || ''}
@@ -1501,6 +1547,11 @@ function App() {
             else if (kind === 'age') updateIndividual(target, { age: v.trim() }); // read (or refused) in ops.updatePerson
             else if (kind === 'ageAtDeath') updateIndividual(target, { ageAtDeath: v.trim() });
             else if (kind === 'lmp') updateIndividual(target, { lmp: v.trim() });
+            else if (kind === 'groupCount') {
+              const trimmed = v.trim();
+              if (trimmed === '' || trimmed === '1') setGroupCount(target, 1);
+              else setGroupCount(target, parseGroupCount(trimmed) ?? trimmed);
+            }
             else updateIndividual(target, { [kind]: v }); // displayLabel, condition, causeOfDeath
           }}
           renderQuickBar={(anchor, panBy) => (ringHidden || touch ? null : ringOf(anchor, panBy, false))}

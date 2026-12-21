@@ -15,7 +15,7 @@
  * so behaviour does not change for the clinician; what changes is that the
  * result is stored as graph, not replayed from instructions.
  */
-import { cloneGraph, indexGraph, displayParentage, makePerson, SOCIAL_LINK_KINDS, PREGNANCY_FIELDS, PREGNANCY_KINDS, PREGNANCY_LABEL, isPregnancy, pregnancyKind, GENETIC_TESTED, SEX_AT_BIRTH, CARRIER_BASES, isGroup, validGroupCount, GROUP_FORBIDDEN, GROUP_MAX, REPRO_ROLES, EGG_SOURCE, CARRIER_ROLES, REPRO_LABEL, ART_DONOR_RELATION, hasClinicalData, sameReproductiveSex } from './model';
+import { cloneGraph, indexGraph, ancestorsOf, displayParentage, makePerson, SOCIAL_LINK_KINDS, PREGNANCY_FIELDS, PREGNANCY_KINDS, PREGNANCY_LABEL, isPregnancy, pregnancyKind, GENETIC_TESTED, SEX_AT_BIRTH, CARRIER_BASES, isGroup, validGroupCount, GROUP_FORBIDDEN, GROUP_MAX, REPRO_ROLES, EGG_SOURCE, CARRIER_ROLES, REPRO_LABEL, ART_DONOR_RELATION, hasClinicalData, sameReproductiveSex } from './model';
 import { formatNewGeneticLines } from '../utils/hgvs';
 import { allocateEditNumber, retire } from './ids';
 import { finalizeGraph, ageOrder } from './finalize';
@@ -181,7 +181,7 @@ export function draftRemovePerson(draft, id) {
     .filter((r) => !removedUnions.has(r.unionId))
     .map((r) => ({ ...r, children: r.children.filter((c) => !removedIds.includes(c)) }))
     .filter((r) => r.children.length > 0);
-  g.socialParentLinks = (g.socialParentLinks || []).filter((l) => !removedIds.includes(l.childId) && !removedUnions.has(l.unionId));
+  g.socialParentLinks = (g.socialParentLinks || []).filter((l) => !removedIds.includes(l.childId) && !removedIds.includes(l.personId) && !removedUnions.has(l.unionId));
   g.reproductiveLinks = (g.reproductiveLinks || []).filter((l) => !removedIds.includes(l.childId) && !removedIds.includes(l.personId));
   draft.ids = retire(draft.ids, [...removedIds, ...removedUnions]);
   return { removedIds, removedUnionIds: [...removedUnions] };
@@ -775,10 +775,17 @@ export function addSocialParentLink(doc, childId, unionId, kind) {
 /**
  * Adoption of one person (model.js adoptionOf): null clears it, 'out' marks
  * "adopted out" (biological parents drawn, adoptive family not), a union id
- * names the drawn adoptive couple ("in" or "by a relative"). One adoptive
- * family at a time; foster / step / guardian links are left as they are.
+ * names the drawn adoptive couple ("in" or "by a relative"), or `{ personId }`
+ * names a drawn person (clinician 2026-12-21):
+ *  - if that person has 1 union → adopts into that union;
+ *  - if 0 unions and `opts.autoSpouse !== false` (and sex is male/female) →
+ *    atomically creates a partner + union and adopts into that couple;
+ *  - if 0 unions and `opts.autoSpouse === false` (or sex unknown) → links
+ *    directly to `{ childId, personId, kind: 'adoptive' }` (dashed line straight
+ *    from that person, no extra spouse symbol).
+ * One adoptive family at a time; foster / step / guardian links stay as they are.
  */
-export function setAdoption(doc, id, to) {
+export function setAdoption(doc, id, to, opts = {}) {
   return commit(doc, (d) => {
     const g = d.graph;
     const p = g.individuals.find((i) => i.id === id);
@@ -799,6 +806,50 @@ export function setAdoption(doc, id, to) {
       if (!bio) block(t('“Evlat verildi” işareti için kişinin biyolojik ebeveynlerinin çizimde yer alması gerekir.'));
       p.adoptedOut = true;
       g.socialParentLinks = others;
+      return undefined;
+    }
+    if (to && typeof to === 'object' && to.personId) {
+      const target = idx.byId.get(to.personId);
+      if (!target) block(t('Kişi çizimde bulunamadı.'));
+      if (target.id === id) block(t('Bir kişi kendisini evlat edinemez.'));
+      if (target.placeholder || isPregnancy(target) || isGroup(target)) block(t('Gebelik, belirtilmemiş ebeveyn ya da sayılı sembol evlat edinen olarak seçilemez.'));
+      if (target.relation === ART_DONOR_RELATION) block(DONOR_NO_FAMILY);
+      const bioUid = idx.bioParentUnion.get(id);
+      if (bioUid && (idx.unionById.get(bioUid)?.partners || []).includes(target.id)) {
+        block(t('Evlat edinen kişi, çocuğun kendi biyolojik ebeveyni olamaz.'));
+      }
+      if (ancestorsOf(g, target.id, idx).has(id)) block(t('Bir kişi kendi soyundan gelen biri tarafından evlat edinilemez.'));
+      const ownUnions = idx.unionsOf.get(target.id) || [];
+      if (ownUnions.length > 1) {
+        block(t('Bu kişinin birden çok eşi var; evlat edinen çiftin çizgisine tıklayın ya da listeden çifti seçin.'));
+      }
+      if (ownUnions.length === 1) {
+        const uid = ownUnions[0];
+        if (bioUid === uid) block(t('Evlat edinen aile, kişinin kendi biyolojik ebeveynleri olamaz.'));
+        if (idx.unionById.get(uid).partners.includes(id)) block(t('Bir kişi kendisini evlat edinemez.'));
+        delete p.adoptedOut;
+        g.socialParentLinks = [...others, { childId: id, unionId: uid, kind: 'adoptive' }];
+        return undefined;
+      }
+      // Single person with no drawn partner: auto-add a partner when setting is on (default), else direct dashed line
+      if (opts.autoSpouse !== false && (target.sex === 'male' || target.sex === 'female')) {
+        const n = editNumber(d);
+        const spouseId = `de_sp_${n}`;
+        const unionId = `U_DE_${n}`;
+        const spouseSex = target.sex === 'male' ? 'female' : 'male';
+        draftAddPerson(d, {
+          id: spouseId, sex: spouseSex, generation: target.generation,
+          relation: 'spouse_direct',
+          label: spouseSex === 'male' ? 'Es (E)' : 'Es (K)',
+        });
+        draftAddUnion(d, unionId, target.id, spouseId, { status: 'together' });
+        delete p.adoptedOut;
+        g.socialParentLinks = [...others, { childId: id, unionId, kind: 'adoptive' }];
+        return { created: { spouseId, unionId } };
+      }
+      if (!bio) block(t('Tek kişiye evlat verilme için çocuğun biyolojik ebeveynlerinin çizimde yer alması gerekir.'));
+      delete p.adoptedOut;
+      g.socialParentLinks = [...others, { childId: id, personId: target.id, kind: 'adoptive' }];
       return undefined;
     }
     if (!idx.unionById.has(to)) block(t('Çift çizimde bulunamadı.'));
@@ -906,14 +957,17 @@ export function parseGroupCount(text) {
   return validGroupCount(n) ? n : null;
 }
 
-/** The number in a group's symbol; 1 makes it one person again. */
+/** The number in a group's symbol; 1, null or '' makes it one person again. */
 export function setGroupCount(doc, id, count) {
   return commit(doc, (d) => {
     const p = d.graph.individuals.find((i) => i.id === id);
     if (!p) block(t('Kişi çizimde bulunamadı.'));
-    if (count === 1) { delete p.count; return undefined; }
+    if (count === 1 || count === null || count === '') { delete p.count; return undefined; }
     if (!validGroupCount(count)) block(GROUP_COUNT_HINT);
-    if ((indexGraph(d.graph).unionsOf.get(id) || []).length || GROUP_FORBIDDEN.some((f) => p[f]) || (p.conditions || []).length) {
+    const g = d.graph;
+    const hasSocial = (g.socialParentLinks || []).some((l) => l.childId === id || l.personId === id);
+    const hasRepro = (g.reproductiveLinks || []).some((l) => l.childId === id || l.personId === id);
+    if (p.placeholder || hasSocial || hasRepro || (indexGraph(g).unionsOf.get(id) || []).length || GROUP_FORBIDDEN.some((f) => p[f]) || (p.conditions || []).length) {
       block(t('Eşi, çocuğu, bulgusu ya da herhangi bir işareti bulunan kişi sayılı sembole dönüştürülemez.'));
     }
     p.count = count;

@@ -1188,6 +1188,34 @@ const EN = {
   'Yakın bağlantılar: {who}': 'Direct connections: {who}',
   'Çizimde ortak ata bulunamadı.': 'No shared ancestor found in the drawing.',
   'Soy yolu için 1 ya da 2 kişi seçin.': 'Select 1 or 2 people to view lineage paths.',
+
+  // ── double-click group count & relative adoption picker (clinician 2026-12-21) ──
+  'Kişi evlat verildiyse ve evlat edinen aile çizimde yoksa “Evlat verildi” seçilir; aile ya da akraba çizimdeyse “Pedigriden seç” ya da aşağıdaki listeden seçilir.':
+    'Choose “Adopted out” when the adoptive family is not drawn; if the adoptive couple or relative is in the drawing, use “Pick from pedigree” or the list below.',
+  'Çizimde seçilebilecek başka bir akraba ya da çift bulunmuyor': 'No other relative or couple is available to pick in the drawing',
+  'Evlat edinen akrabayı ya da çifti doğrudan pedigri çizimine tıklayarak seçin': 'Click the adoptive relative or couple directly on the pedigree drawing',
+  'Pedigriden seçimi iptal et': 'Cancel picking from pedigree',
+  'Pedigriden seç (teyze, amca…)': 'Pick from pedigree (aunt, uncle…)',
+  'Evlat edinen (çizimde)': 'Adoptive parent / family (in drawing)',
+  'Çizimdeki çiftler': 'Couples in the drawing',
+  'Çizimdeki tek kişiler': 'Single people in the drawing',
+  '2 ile 99 arasında bir sayı; bilinmiyorsa n. Boş bırakıldığında ya da 1 yazıldığında sembol tek kişiyi gösterir.':
+    'A number from 2 to 99, or n if unknown. Leaving it blank or typing 1 turns the symbol back into one person.',
+  'Evlat edinen çift olarak seç': 'Choose as adoptive couple',
+  'Evlat edinen seçimi': 'Choose adoptive parent',
+  '{child} kişisini evlat edinen kişiye ya da çift çizgisine tıklayın.': 'Click the person or couple line adopting {child}.',
+  'İptal': 'Cancel',
+  'Sembol içindeki kişi sayısı (2–99 ya da n; silmek için boş bırakın)': 'Number of people in the symbol (2–99 or n; leave blank to clear)',
+  '2 ile 99 arasında bir sayı ya da n yazın; silmek için boş bırakıp Enter’a basın': 'Type a number from 2 to 99 or n; leave blank and press Enter to clear',
+  'Evlat edinmede eş otomatik eklensin': 'Auto-add partner on relative adoption',
+  'Tek akraba seçilince yanına eş eklenir': 'Adds a partner beside a single relative',
+  'Açıkken, eşi çizilmemiş bir akraba evlat edinen olarak seçildiğinde yanına otomatik bir eş eklenir ve kesikli çizgi çiftten iner. Kapatıldığında yeni eş eklenmez; kesikli çizgi doğrudan o kişiden iner.':
+    'When on, choosing a relative without a drawn partner automatically adds a partner and draws the dashed line from the couple. When off, no partner is added and the dashed line drops directly from that person.',
+  'Gebelik, belirtilmemiş ebeveyn ya da sayılı sembol evlat edinen olarak seçilemez.': 'A pregnancy, unspecified parent or numbered symbol cannot be chosen as an adoptive parent.',
+  'Evlat edinen kişi, çocuğun kendi biyolojik ebeveyni olamaz.': 'The adoptive parent cannot be the child’s own biological parent.',
+  'Bu kişinin birden çok eşi var; evlat edinen çiftin çizgisine tıklayın ya da listeden çifti seçin.': 'This person has more than one partner; click the adoptive couple’s line or choose the couple from the list.',
+  'Tek kişiye evlat verilme için çocuğun biyolojik ebeveynlerinin çizimde yer alması gerekir.': 'For adoption by a single relative, the child’s biological parents must be in the drawing.',
+  'Sosyal ebeveynlik kaydındaki kişi çizimde bulunamadı ({personId}).': 'The person in a social parent link was not found in the drawing ({personId}).',
 };
 
 export default EN;

@@ -182,7 +182,13 @@ export function adoptionOf(graph, id) {
   if (!p) return null;
   const adoptive = (graph.socialParentLinks || []).find((l) => l.childId === id && l.kind === 'adoptive');
   const bio = (graph.parentChildRelationships || []).some((r) => r.children.includes(id));
-  if (adoptive) return { kind: bio ? 'relative' : 'in', unionId: adoptive.unionId };
+  if (adoptive) {
+    return {
+      kind: bio ? 'relative' : 'in',
+      ...(adoptive.unionId ? { unionId: adoptive.unionId } : {}),
+      ...(adoptive.personId ? { personId: adoptive.personId } : {}),
+    };
+  }
   if (p.adoptedOut) return { kind: 'out' };
   return null;
 }
@@ -357,7 +363,7 @@ export function displayParentage(graph) {
   // index in the drawn sibship, set by moving it: ops.moveChild); without one, after them
   const drawn = [];
   for (const l of links) {
-    if (bio.has(l.childId) || socialChildren.has(l.childId)) continue;
+    if (!l.unionId || bio.has(l.childId) || socialChildren.has(l.childId)) continue;
     socialChildren.set(l.childId, l.kind);
     drawn.push({ l, slot: Number.isInteger(l.slot) && l.slot >= 0 ? l.slot : Infinity, k: drawn.length });
   }

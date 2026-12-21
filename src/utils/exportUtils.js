@@ -65,17 +65,18 @@ export function prepareExportSvg(svg, { withoutPatientName = false, spec = null,
   clone.querySelectorAll?.('[data-node-id]').forEach((n) => {
     ['data-node-id', 'tabindex', 'role', 'aria-label'].forEach((a) => n.removeAttribute(a));
   });
-  // selection, dragging and lineage focus marks: page stylesheet only, never exported (UXR-1 A5)
+  // selection, dragging, lineage focus and pick-mode marks: page stylesheet only, never exported (UXR-1 A5)
   clone.querySelectorAll?.('.node-group').forEach((n) => {
     n.classList?.remove(
       'node-selected', 'node-selected-secondary', 'dragging', 'drop-target',
       'node-lineage-hl', 'node-lineage-dim', 'node-lineage-ancestor',
       'node-lineage-path-0', 'node-lineage-path-1', 'node-lineage-path-2', 'node-lineage-path-3',
+      'adoptive-pick-candidate', 'adoptive-pick-disabled',
     );
   });
-  clone.querySelectorAll?.('.has-lineage-focus, .lineage-hl, .lineage-dim').forEach((el) => {
+  clone.querySelectorAll?.('.has-lineage-focus, .is-picking-adoptive, .lineage-hl, .lineage-dim').forEach((el) => {
     el.classList?.remove(
-      'has-lineage-focus', 'lineage-hl', 'lineage-dim',
+      'has-lineage-focus', 'is-picking-adoptive', 'lineage-hl', 'lineage-dim',
       'lineage-path-0', 'lineage-path-1', 'lineage-path-2', 'lineage-path-3',
     );
   });

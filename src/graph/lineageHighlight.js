@@ -176,20 +176,29 @@ export function computeLineageHighlight(graph, selectedIds = []) {
       }
     }
 
-    // Social parent links (adopted in / adopted by relatives)
+    // Social parent links (adopted in / adopted by relatives — couple or single person)
     for (const sl of socialLinks) {
-      if (sl.childId !== p) continue;
-      const u = idx.unionById.get(sl.unionId);
-      if (!u) continue;
-      for (const partner of u.partners || []) st.nodes.add(partner);
-      put(st.unionLines, sl.unionId, 0);
-      if (!bioUid) {
-        // Adopted-in: drawn under social parents via displayParentage
-        put(st.descentUnions, sl.unionId, 0);
-        put(st.childStems, `${sl.unionId}\0${p}`, 0);
-      } else {
-        // Adopted by relatives: dashed adoptiveDescent line
-        put(st.adoptiveLinks, `${sl.unionId}\0${p}`, 0);
+      if (sl.childId === p) {
+        if (sl.unionId) {
+          const u = idx.unionById.get(sl.unionId);
+          if (!u) continue;
+          for (const partner of u.partners || []) st.nodes.add(partner);
+          put(st.unionLines, sl.unionId, 0);
+          if (!bioUid) {
+            // Adopted-in: drawn under social parents via displayParentage
+            put(st.descentUnions, sl.unionId, 0);
+            put(st.childStems, `${sl.unionId}\0${p}`, 0);
+          } else {
+            // Adopted by relatives: dashed adoptiveDescent line
+            put(st.adoptiveLinks, `${sl.unionId}\0${p}`, 0);
+          }
+        } else if (sl.personId) {
+          st.nodes.add(sl.personId);
+          put(st.adoptiveLinks, `p:${sl.personId}\0${p}`, 0);
+        }
+      } else if (sl.personId === p) {
+        st.nodes.add(sl.childId);
+        put(st.adoptiveLinks, `p:${sl.personId}\0${sl.childId}`, 0);
       }
     }
 
@@ -396,6 +405,9 @@ export function matchEdgeHighlight(hl, edge) {
       if (uid && hl.allChildrenUnions.has(uid)) return { highlighted: true, pathIndex: hl.allChildrenUnions.get(uid) };
       if (uid && edge.childId && hl.adoptiveLinks.has(`${uid}\0${edge.childId}`)) {
         return { highlighted: true, pathIndex: hl.adoptiveLinks.get(`${uid}\0${edge.childId}`) };
+      }
+      if (edge.personId && edge.childId && hl.adoptiveLinks.has(`p:${edge.personId}\0${edge.childId}`)) {
+        return { highlighted: true, pathIndex: hl.adoptiveLinks.get(`p:${edge.personId}\0${edge.childId}`) };
       }
       return { highlighted: false, pathIndex: 0 };
 

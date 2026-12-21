@@ -6,7 +6,7 @@
  * independently of what this panel offers.
  */
 import { useState } from 'react';
-import { X, Trash2, ArrowLeft, ArrowRight, ChevronDown, ChevronUp, GitBranch } from 'lucide-react';
+import { X, Trash2, ArrowLeft, ArrowRight, ChevronDown, ChevronUp, GitBranch, MousePointerClick } from 'lucide-react';
 import { computeSiblingCreationPlan, computeUnionCreationPlan } from '../state/usePedigreeStore';
 import { AGE_EXAMPLE, shownAge } from '../utils/age';
 import { computePedigreeIds } from '../utils/pedigreeNumbering';
@@ -257,27 +257,52 @@ function UnionControls({ u, pcrs, onAddChild, onSetUnionStatus, onSetUnionRelati
  * "evlat verildi" (adopted out: the adoptive family not drawn), or a drawn
  * couple as the adoptive family (adopted in, or by relatives).
  */
-function AdoptionCard({ info, onSet }) {
+function AdoptionCard({ info, onSet, picking = false, onStartPick, onCancelPick }) {
   if (!info || !onSet) return null;
-  const { current, couples, hasParents } = info;
+  const { current, couples, singles = [], hasParents, hasCandidates } = info;
   const kind = current ? current.kind : 'none';
+  const selectVal = current && current.unionId ? current.unionId : current && current.personId ? `person:${current.personId}` : '';
   return (
     <div className="card">
       <div className="card-title">{t('Evlat edinme')}</div>
       <div className="segmented" role="radiogroup" aria-label={t('Evlat edinme')}>
         <button role="radio" aria-checked={kind === 'none'} className={kind === 'none' ? 'on' : undefined}
           disabled={kind === 'in'} title={kind === 'in' ? t('Bu kişinin biyolojik ebeveynleri çizimde yer almıyor; önce ebeveynleri ekleyin') : undefined}
-          onClick={() => onSet(null)}>{t('Yok')}</button>
+          onClick={() => { if (picking && onCancelPick) onCancelPick(); onSet(null); }}>{t('Yok')}</button>
         <button role="radio" aria-checked={kind === 'out'} className={kind === 'out' ? 'on' : undefined}
-          disabled={!hasParents} title={!hasParents ? t('Önce biyolojik ebeveynleri ekleyin') : t('Kişi evlat verildiyse ve evlat edinen aile çizimde yoksa “Evlat verildi” seçilir; aile çizimdeyse (örneğin teyze ve eşi) listeden seçilir.')}
-          onClick={() => onSet('out')}>{t('Evlat verildi')}</button>
+          disabled={!hasParents} title={!hasParents ? t('Önce biyolojik ebeveynleri ekleyin') : t('Kişi evlat verildiyse ve evlat edinen aile çizimde yoksa “Evlat verildi” seçilir; aile ya da akraba çizimdeyse “Pedigriden seç” ya da aşağıdaki listeden seçilir.')}
+          onClick={() => { if (picking && onCancelPick) onCancelPick(); onSet('out'); }}>{t('Evlat verildi')}</button>
       </div>
+      {onStartPick && (
+        <button className={`ui-btn ui-btn-sm${picking ? ' ui-btn-primary' : ''}`}
+          aria-pressed={picking}
+          disabled={!hasCandidates}
+          title={!hasCandidates ? t('Çizimde seçilebilecek başka bir akraba ya da çift bulunmuyor') : t('Evlat edinen akrabayı ya da çifti doğrudan pedigri çizimine tıklayarak seçin')}
+          onClick={() => (picking ? onCancelPick && onCancelPick() : onStartPick())}>
+          <MousePointerClick size={14} aria-hidden="true" /> {picking ? t('Pedigriden seçimi iptal et') : t('Pedigriden seç (teyze, amca…)')}
+        </button>
+      )}
       <label className="field">
-        <span className="field-label">{t('Evlat edinen aile (çizimde)')}</span>
-        <select className="input" value={current && current.unionId ? current.unionId : ''}
-          onChange={e => e.target.value && onSet(e.target.value)}>
+        <span className="field-label">{t('Evlat edinen (çizimde)')}</span>
+        <select className="input" value={selectVal}
+          onChange={e => {
+            const v = e.target.value;
+            if (!v) return;
+            if (picking && onCancelPick) onCancelPick();
+            if (v.startsWith('person:')) onSet({ personId: v.slice(7) });
+            else onSet(v);
+          }}>
           <option value="">{t('— seçin —')}</option>
-          {couples.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {couples.length > 0 && (
+            <optgroup label={t('Çizimdeki çiftler')}>
+              {couples.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </optgroup>
+          )}
+          {singles.length > 0 && (
+            <optgroup label={t('Çizimdeki tek kişiler')}>
+              {singles.map(s => <option key={s.id} value={`person:${s.id}`}>{s.name}</option>)}
+            </optgroup>
+          )}
         </select>
       </label>
       {/* what the drawing shows, once something is chosen; the choices explain themselves (title) */}
@@ -520,6 +545,7 @@ export default function IndividualEditor({
   wizardParents, onSetParentsField,
   selectedNodes = [], onUpdateMany, onSetFindingStatusMany, onAddFindingMany,
   lineageMode = false, onToggleLineage = null,
+  pickingAdoptive = false, onStartPickAdoptive = null, onCancelPickAdoptive = null,
 }) {
   const { panel } = usePanelPrefs();
   const tip = usePanelTip();
@@ -634,8 +660,8 @@ export default function IndividualEditor({
             <label className="field">
               <span className="field-label">{t('Kişi sayısı')}</span>
               <DraftField key={`${node.id}-count`} type="text" className="input input-age" value={String(node.count)} placeholder={t('3 ya da n')}
-                title={t('2 ile 99 arasında bir sayı; bilinmiyorsa n. 1 yazıldığında sembol tek kişiyi gösterir.')}
-                onCommit={v => onSetGroupCount && onSetGroupCount(node.id, v.trim() === '1' ? 1 : (parseGroupCount(v) ?? v))} />
+                title={t('2 ile 99 arasında bir sayı; bilinmiyorsa n. Boş bırakıldığında ya da 1 yazıldığında sembol tek kişiyi gösterir.')}
+                onCommit={v => onSetGroupCount && onSetGroupCount(node.id, (v.trim() === '' || v.trim() === '1') ? 1 : (parseGroupCount(v) ?? v))} />
             </label>
             <div className="segmented" role="radiogroup" aria-label={t('Cinsiyet')}>
               {[['male', t('Erkek')], ['female', t('Kadın')], ['unknown', t('Karışık / bilinmiyor')]].map(([s, label]) => (
@@ -741,7 +767,8 @@ export default function IndividualEditor({
         )}
 
         {shows('adoption') && (
-          <AdoptionCard info={adoptionInfo} onSet={to => onSetAdoption(node.id, to)} />
+          <AdoptionCard info={adoptionInfo} onSet={to => onSetAdoption(node.id, to)}
+            picking={pickingAdoptive} onStartPick={onStartPickAdoptive} onCancelPick={onCancelPickAdoptive} />
         )}
 
         {shows('repro') && (

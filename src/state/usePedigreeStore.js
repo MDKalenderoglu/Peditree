@@ -504,8 +504,8 @@ export const usePedigreeStore = create((zSet, get) => {
     clearProband: () => apply(ops.setProband(get().doc, null)),
     setConsultand: (id) => apply(ops.setConsultand(get().doc, id)),
     clearConsultand: () => apply(ops.setConsultand(get().doc, null)),
-    // adoption (model.js adoptionOf): null, 'out' or the adoptive couple's union id
-    setAdoption: (id, to) => apply(ops.setAdoption(get().doc, id, to)),
+    // adoption (model.js adoptionOf): null, 'out', a union id, or { personId } (clinician 2026-12-21)
+    setAdoption: (id, to) => apply(ops.setAdoption(get().doc, id, to, { autoSpouse: useViewSettings.getState().view.adoptiveAutoSpouse !== false })),
     // assisted reproduction (model.js REPRO_ROLES): a donor or carrier for a child
     addReproductiveLink: (childId, role, opts = {}) => apply(ops.addReproductiveLink(get().doc, childId, role, opts)),
     // a same-sex couple's child: whose own egg / sperm (clinician 2026-11-10); null = not known

@@ -56,7 +56,7 @@ export function validatePedigree(data) {
   const hasPartner = new Set();
   unions.forEach(u => (u.partners || []).forEach(p => hasPartner.add(p)));
   // a child linked only socially (adopted-in, foster) is connected too
-  (data.socialParentLinks || []).forEach(l => { childToUnion[l.childId] = childToUnion[l.childId] || l.unionId; });
+  (data.socialParentLinks || []).forEach(l => { childToUnion[l.childId] = childToUnion[l.childId] || l.unionId || l.personId; });
   individuals.forEach(ind => {
     if (ind.generation >= 3 && !childToUnion[ind.id] && !hasPartner.has(ind.id)) {
       warnings.push(t('Uyarı: “{v0}” ne bir anne–baba çiftine ne de bir eşe bağlı.', { v0: ind.displayLabel || ind.label || ind.id }));
