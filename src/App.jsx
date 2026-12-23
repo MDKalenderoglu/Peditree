@@ -326,9 +326,9 @@ function App() {
     pedigreeData, warnings, integrityIssues,
     updateIndividual, addSpouseTo, addChildTo, addChildToUnion,
     setProband, clearProband, setConsultand, clearConsultand, setAdoption, addReproductiveLink, removeReproductiveLink, setOwnGamete, resetPedigree,
-    selectedId, selectedId2, selectedIds, selectIndividual, clearSelection, selectUnion,
+    selectedId, selectedId2, selectedIds, selectIndividual, selectPair, clearSelection, selectUnion,
     updateMany, setFindingStatusMany, addFindingMany,
-    deleteIndividual, createUnionBetween, addCustomConsanguinity,
+    deleteIndividual, createUnionBetween, addCustomConsanguinity, linkParentChild, mergePeople,
     reorderChild, setUnionRelationshipBackground, setUnionStatus,
     setMultipleBirth, addMultipleSibling, setMultipleZygosity, leaveMultipleBirth, setGroupCount, splitGroup, mergeIntoGroup,
     addFinding, setFindingStatus, setFindingStyle, renameFinding, removeFinding, setFindingVariant, wizardData, updateWizardData,
@@ -569,10 +569,14 @@ function App() {
   const selectedNode = pedigreeData.individuals.find(i => i.id === selectedId);
   const selectedNode2 = pedigreeData.individuals.find(i => i.id === selectedId2);
   const selectedNodes = (selectedIds || []).map(id => pedigreeData.individuals.find(i => i.id === id)).filter(Boolean);
-  // Canvas pick mode for "Evlat verildi → Pedigriden seç" (clinician 2026-12-21): active only while on the same doc & selection
+  // Canvas pick mode for "Evlat verildi → Pedigriden seç" (clinician 2026-12-21) and
+  // "Pedigriden kişiyle bağla" (clinician 2026-12-23): active only while on the same doc & selection
   const [pickingAdoptiveState, setPickingAdoptiveState] = React.useState(null);
+  const [pickingLinkState, setPickingLinkState] = React.useState(null);
   const pickingAdoptiveFor = pickingAdoptiveState && pickingAdoptiveState.docId === doc.docId && pickingAdoptiveState.childId === selectedId
     ? pickingAdoptiveState.childId : null;
+  const pickingLinkFrom = pickingLinkState && pickingLinkState.docId === doc.docId && pickingLinkState.fromId === selectedId && !selectedId2
+    ? pickingLinkState.fromId : null;
 
   // adoption card: the person's adoption, drawn couples AND eligible single relatives (clinician 2026-12-21)
   // (not the own parents, their own couples or a descendant's)
@@ -621,6 +625,26 @@ function App() {
     if (res && res.ok) setPickingAdoptiveState(null);
   }, [pickingAdoptiveFor, setAdoption]);
   const cancelPickAdoptive = React.useCallback(() => setPickingAdoptiveState(null), []);
+  const pickingLink = React.useMemo(() => {
+    if (!pickingLinkFrom || selectedId !== pickingLinkFrom) return null;
+    const { nameOf } = clinicalNamer(pedigreeData);
+    const eligiblePersonIds = new Set(
+      (doc.graph.individuals || [])
+        .filter(i => i.id !== pickingLinkFrom && !i.placeholder && i.relation !== ART_DONOR_RELATION)
+        .map(i => i.id),
+    );
+    return {
+      fromId: pickingLinkFrom,
+      fromLabel: nameOf(pickingLinkFrom),
+      eligiblePersonIds,
+    };
+  }, [pickingLinkFrom, selectedId, doc, pedigreeData]);
+  const handlePickLinkTarget = React.useCallback((targetId) => {
+    if (!pickingLinkFrom || !targetId || targetId === pickingLinkFrom) return;
+    setPickingLinkState(null);
+    selectPair(pickingLinkFrom, targetId);
+  }, [pickingLinkFrom, selectPair]);
+  const cancelPickLink = React.useCallback(() => setPickingLinkState(null), []);
   // assisted reproduction card: this child's donors / carrier, whom this person is a donor for, who could be one
   const reproInfo = React.useMemo(() => {
     if (!selectedId) return null;
@@ -1064,6 +1088,7 @@ function App() {
   const ringShown = !!selectedNode && !selectedNode.placeholder && !selectedNode2 && (selectedIds || []).length <= 1 && !ringHidden;
   function stepBack() {
     if (pickingAdoptiveFor) { setPickingAdoptiveState(null); return; }
+    if (pickingLinkFrom) { setPickingLinkState(null); return; }
     if (ringShown && ringRef.current?.back()) return;
     if (ringShown) { setRingHidden(true); return; }
     clearSelection();
@@ -1107,6 +1132,8 @@ function App() {
           onDeleteIndividual={deleteIndividual}
           onCreateUnion={createUnionBetween}
           onMakeSiblings={addCustomConsanguinity}
+          onLinkParentChild={linkParentChild}
+          onMergePeople={mergePeople}
           onClearSelection={clearSelection}
           onReorderChild={reorderChild}
           onSetUnionRelationshipBackground={setUnionRelationshipBackground}
@@ -1143,8 +1170,11 @@ function App() {
           lineageMode={lineageMode}
           onToggleLineage={toggleLineage}
           pickingAdoptive={!!pickingAdoptive}
-          onStartPickAdoptive={() => selectedId && setPickingAdoptiveState({ childId: selectedId, docId: doc.docId })}
+          onStartPickAdoptive={() => { setPickingLinkState(null); if (selectedId) setPickingAdoptiveState({ childId: selectedId, docId: doc.docId }); }}
           onCancelPickAdoptive={cancelPickAdoptive}
+          pickingLink={!!pickingLink}
+          onStartPickLink={() => { setPickingAdoptiveState(null); if (selectedId) setPickingLinkState({ fromId: selectedId, docId: doc.docId }); }}
+          onCancelPickLink={cancelPickLink}
         />
   );
   return (
@@ -1526,6 +1556,9 @@ function App() {
           pickingAdoptive={pickingAdoptive}
           onPickAdoptiveTarget={handlePickAdoptiveTarget}
           onCancelPickAdoptive={cancelPickAdoptive}
+          pickingLink={pickingLink}
+          onPickLinkTarget={handlePickLinkTarget}
+          onCancelPickLink={cancelPickLink}
           onUnionSelect={selectUnion}
           conditionKey={pedigreeData.conditionKey || []}
           patientName={doc.patientName || ''}

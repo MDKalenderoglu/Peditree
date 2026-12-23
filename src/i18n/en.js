@@ -1216,6 +1216,76 @@ const EN = {
   'Bu kişinin birden çok eşi var; evlat edinen çiftin çizgisine tıklayın ya da listeden çifti seçin.': 'This person has more than one partner; click the adoptive couple’s line or choose the couple from the list.',
   'Tek kişiye evlat verilme için çocuğun biyolojik ebeveynlerinin çizimde yer alması gerekir.': 'For adoption by a single relative, the child’s biological parents must be in the drawing.',
   'Sosyal ebeveynlik kaydındaki kişi çizimde bulunamadı ({personId}).': 'The person in a social parent link was not found in the drawing ({personId}).',
+
+  // ── cross-generation linking, parent-child link & same-person merge (clinician 2026-12-23) ──
+  'Ebeveyn – çocuk yap': 'Make parent – child',
+  '{parent} → {child} ebeveyni yap': 'Make {parent} parent of {child}',
+  'Hangi eşten olan çocuk olarak bağlansın?': 'Which partner is this child with?',
+  'Eş: {name}': 'Partner: {name}',
+  'İki koldan ayrı çizilmiş aynı kişiyi tek sembolde birleştirir': 'Merges two drawn copies of the same person into one symbol',
+  'Aynı kişi olarak birleştir': 'Merge as same person',
+  'İki koldan ayrı çizilmiş aynı kişiyi tek sembolde birleştirir; ortak ata oluşursa akrabalık otomatik çift çizgi olur.':
+    'Merges two drawn copies of the same person into one symbol; if shared ancestors result, consanguinity automatically becomes a double line.',
+  'Kuşak farkı otomatik düzenlenir; ortak ata oluşursa akrabalık çizgisi kendiliğinden çift çizgiye dönüşür.':
+    'Generation differences are adjusted automatically; if shared ancestors result, the relationship line automatically becomes a double line.',
+  'Çizimden ikinci bir kişiye tıklayarak eş, kardeş, ebeveyn–çocuk bağı kurun ya da aynı kişi olarak birleştirin':
+    'Click a second person on the drawing to link as partner, sibling, parent–child, or merge as the same person',
+  'Bağlantı seçimini iptal et': 'Cancel link selection',
+  'Pedigriden kişiyle bağla (eş, kardeş, ebeveyn…)': 'Link with someone on pedigree (partner, sibling, parent…)',
+  'Bağlantı seçimi': 'Link person',
+  '{who} ile bağlanacak ikinci kişiye tıklayın (eş, kardeş, ebeveyn–çocuk ya da birleştir).':
+    'Click a second person to link with {who} (partner, sibling, parent–child, or merge).',
+  'Bu iki kişi kardeş yapıldığında kuşak tutarsızlığı oluşuyor ve çözülemiyor.':
+    'Making these two people siblings creates an unresolvable generation conflict.',
+  'Bu ebeveyn–çocuk bağı kurulduğunda kuşak tutarsızlığı oluşuyor ve çözülemiyor.':
+    'Creating this parent–child link creates an unresolvable generation conflict.',
+  'Bu iki kişi birleştirildiğinde kuşak tutarsızlığı oluşuyor ve çözülemiyor.':
+    'Merging these two people creates an unresolvable generation conflict.',
+  'Belirtilmemiş ebeveyn kardeş olarak bağlanamaz.': 'An unspecified parent cannot be linked as a sibling.',
+  'Bu iki kişi arasında doğrudan soy bağı bulunduğundan kardeş yapılamazlar.': 'These two people are in a direct line of descent; they cannot be siblings.',
+  'Soy döngüsü: bir kişi kendi soyundan gelen birinin çocuğu olamaz.': 'Ancestry cycle: a person cannot be the child of their own descendant.',
+  'Aynı çift hem biyolojik hem de sosyal ebeveyn olarak bağlanamaz.': 'The same couple cannot be both biological and social parents.',
+  'Bir kişi kendisinin ebeveyni olamaz.': 'A person cannot be their own parent.',
+  'Belirtilmemiş ebeveyn doğrudan bağlanamaz.': 'An unspecified parent cannot be linked directly.',
+  'Belirtilmemiş ebeveyn çocuk olarak bağlanamaz.': 'An unspecified parent cannot be linked as a child.',
+  'Bu kişi zaten çocuğun biyolojik ebeveynidir.': 'This person is already the child’s biological parent.',
+  'Eş olan iki kişi arasında ebeveyn–çocuk bağı kurulamaz.': 'Partners cannot also be linked as parent and child.',
+  'Bu kişi zaten çocuğun atasıdır.': 'This person is already an ancestor of the child.',
+  'Bu kişinin biyolojik anne ve babası çizimde zaten yer alıyor; bir kişinin yalnızca bir biyolojik anne ve babası olabilir.':
+    'This person’s biological parents are already drawn; a person can have only one pair of biological parents.',
+  'Bu kişi bu ebeveyn çiftine bağlanamaz.': 'This person cannot be linked to this parent couple.',
+  'Cinsiyeti bilinmeyen bir kişi eş olarak bağlanamaz; önce kişinin cinsiyetinin belirlenmesi gerekir.':
+    'A person of unknown sex cannot be linked as a partner; choose their sex first.',
+  'Bu kişi çocuğun diğer ebeveyniyle zaten başka bir çiftte yer alıyor.':
+    'This person is already partnered with the child’s other parent in another union.',
+  'Bu kişi çocuğun diğer ebeveyniyle doğrudan soy bağı taşıdığından eş olarak bağlanamaz.':
+    'This person is in a direct line of descent with the child’s other parent and cannot be paired with them.',
+  'Seçilen çift bu ebeveyne ait değil.': 'The selected couple does not belong to this parent.',
+  'Soy döngüsü: bu çiftin diğer eşi çocuğun soyundan geliyor.': 'Ancestry cycle: the other partner in this couple is a descendant of the child.',
+  'Ebeveynin eşi çizili değil; bağlamak için önce cinsiyetini seçin.':
+    'This parent has no drawn partner; choose their sex first to link a child.',
+  'Bir kişi kendisiyle birleştirilemez.': 'A person cannot be merged with themself.',
+  'Gebelik, belirtilmemiş ebeveyn ya da sayılı sembol aynı kişi olarak birleştirilemez.':
+    'A pregnancy, unspecified parent or numbered symbol cannot be merged as the same person.',
+  'Donör ya da taşıyıcı başka bir kişiyle birleştirilemez.': 'A donor or carrier cannot be merged with another person.',
+  'Farklı cinsiyetteki iki kişi aynı kişi olarak birleştirilemez.': 'Two people of different sexes cannot be merged as the same person.',
+  'Eş olan iki kişi aynı kişi olarak birleştirilemez.': 'Partners cannot be merged as the same person.',
+  'Aralarında doğrudan soy bağı bulunan iki kişi aynı kişi olarak birleştirilemez.':
+    'Two people in a direct line of descent cannot be merged as the same person.',
+  'Bu iki kişi zaten kardeştir; aynı kişi olarak birleştirilemez.': 'These two people are already siblings and cannot be merged as the same person.',
+  'İki kişinin de biyolojik ebeveynleri ayrı ayrı çizilmiş; aynı kişi olarak birleştirilemez.':
+    'Both people already have separate biological parents drawn and cannot be merged as the same person.',
+  'İki kişinin {field} bilgileri farklı olduğundan birleştirilemedi; önce birini düzeltin.':
+    'Cannot merge because both people have different {field} values; edit one first.',
+  'Birleştirme bir kişinin kendisiyle eş olmasına yol açacağı için uygulanamaz.':
+    'Cannot merge because it would pair a person with themself.',
+  'Birleştirme kardeşlerin eş olmasına yol açacağı için uygulanamaz.':
+    'Cannot merge because it would pair siblings as partners.',
+  'ad': 'name',
+  'yaş': 'age',
+  'doğum tarihi': 'date of birth',
+  'ölüm yaşı': 'age at death',
+  'ölüm nedeni': 'cause of death',
 };
 
 export default EN;

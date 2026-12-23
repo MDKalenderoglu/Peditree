@@ -19,9 +19,12 @@ import { cloneGraph, indexGraph, ancestorsOf, displayParentage, makePerson, SOCI
 import { formatNewGeneticLines } from '../utils/hgvs';
 import { allocateEditNumber, retire } from './ids';
 import { finalizeGraph, ageOrder } from './finalize';
+import { reconcileGenerations } from './reconcileGenerations';
+import { normLabel } from './conditionKey';
 import { validateDocument, errorsOf } from './validate';
 import {
   computeDeletionPlanFor, computeUnionCreationPlan, computeSiblingCreationPlan,
+  computeParentChildLinkPlan, computeMergePeoplePlan,
   computeAddParentsPlan, computeAddSiblingPlan,
 } from './plans';
 import { reconcileOrder, moveChildInOrder } from '../utils/childOrdering';
@@ -515,7 +518,7 @@ export function addSibling(doc, personId, opts = {}) {
   return { ...r2, created: { ...r1.created, ...r2.created } };
 }
 
-/** "Make siblings": attach to an existing parent union or create shared parents. */
+/** "Make siblings": attach to an existing parent union or create shared parents, reconciling cross-generation cycles if needed. */
 export function makeSiblings(doc, a, b) {
   const plan = computeSiblingCreationPlan(graphView(doc), a, b);
   if (!plan.ok) return { ok: false, doc, reason: plan.reason };
@@ -523,16 +526,205 @@ export function makeSiblings(doc, a, b) {
   return commit(doc, (d) => {
     const idx = indexGraph(d.graph);
     const ua = idx.bioParentUnion.get(a), ub = idx.bioParentUnion.get(b);
-    if (ua && !ub) { draftAddChild(d, ua, b); return { created: { unionId: ua } }; }
-    if (ub && !ua) { draftAddChild(d, ub, a); return { created: { unionId: ub } }; }
-    const n = editNumber(d);
-    const gen = Math.min(idx.byId.get(a).generation, idx.byId.get(b).generation) - 1;
-    draftAddPerson(d, { id: `cc_${n}_f`, sex: 'male', generation: gen, relation: 'cc_parent', label: 'Ortak Baba' });
-    draftAddPerson(d, { id: `cc_${n}_m`, sex: 'female', generation: gen, relation: 'cc_parent', label: 'Ortak Anne' });
-    draftAddUnion(d, `U_CC_${n}`, `cc_${n}_f`, `cc_${n}_m`);
-    draftAddChild(d, `U_CC_${n}`, a, { orderPolicy: 'insertion' });
-    draftAddChild(d, `U_CC_${n}`, b);
-    return { created: { unionId: `U_CC_${n}` } };
+    let created;
+    if (ua && !ub) {
+      draftAddChild(d, ua, b);
+      created = { unionId: ua };
+    } else if (ub && !ua) {
+      draftAddChild(d, ub, a);
+      created = { unionId: ub };
+    } else {
+      const n = editNumber(d);
+      const gen = Math.min(idx.byId.get(a).generation, idx.byId.get(b).generation) - 1;
+      draftAddPerson(d, { id: `cc_${n}_f`, sex: 'male', generation: gen, relation: 'cc_parent', label: 'Ortak Baba' });
+      draftAddPerson(d, { id: `cc_${n}_m`, sex: 'female', generation: gen, relation: 'cc_parent', label: 'Ortak Anne' });
+      draftAddUnion(d, `U_CC_${n}`, `cc_${n}_f`, `cc_${n}_m`);
+      draftAddChild(d, `U_CC_${n}`, a, { orderPolicy: 'insertion' });
+      draftAddChild(d, `U_CC_${n}`, b);
+      created = { unionId: `U_CC_${n}` };
+    }
+    const rec = reconcileGenerations(d.graph, { anchorId: d.wizardAnchorId, apply: true });
+    if (!rec.ok) block(t('Bu iki kişi kardeş yapıldığında kuşak tutarsızlığı oluşuyor ve çözülemiyor.'));
+    if (rec.markedUnionIds.length) created.crossGenerationUnions = rec.markedUnionIds;
+    return { created };
+  });
+}
+
+/**
+ * Connect an existing person `parentId` as a biological parent of another
+ * existing person `childId` (clinician request 2026-12-23). Reconciles
+ * cross-generation cycles and lets finalizeGraph auto-derive consanguinity.
+ */
+export function linkParentChild(doc, parentId, childId, opts = {}) {
+  const plan = computeParentChildLinkPlan(graphView(doc), parentId, childId, opts);
+  if (!plan.ok) return { ok: false, doc, reason: plan.reason };
+  if (plan.action === 'noop') return { ok: true, doc, created: {} };
+  return commit(doc, (d) => {
+    const created = {};
+    if (plan.action === 'fill_placeholder') {
+      const u = d.graph.unions.find((x) => x.id === plan.unionId);
+      if (!u) block(t('Çift çizimde bulunamadı.'));
+      u.partners = u.partners.map((p) => (p === plan.placeholderId ? parentId : p));
+      if (u.leftPartner === plan.placeholderId) u.leftPartner = parentId;
+      d.graph.individuals = d.graph.individuals.filter((i) => i.id !== plan.placeholderId);
+      d.ids = retire(d.ids, [plan.placeholderId]);
+      created.unionId = u.id;
+    } else if (plan.action === 'attach') {
+      draftAddChild(d, plan.unionId, childId, { orderPolicy: 'byAge' });
+      created.unionId = plan.unionId;
+    } else {
+      const parent = d.graph.individuals.find((i) => i.id === parentId);
+      const n = editNumber(d);
+      const spouseId = `de_sp_${n}`;
+      const unionId = `U_DE_${n}`;
+      const spouseSex = parent.sex === 'male' ? 'female' : 'male';
+      draftAddPerson(d, {
+        id: spouseId, sex: spouseSex, generation: parent.generation,
+        relation: 'spouse_direct',
+        label: spouseSex === 'male' ? 'Es (E)' : 'Es (K)',
+      });
+      draftAddUnion(d, unionId, parentId, spouseId, { status: 'together' });
+      draftAddChild(d, unionId, childId, { orderPolicy: 'byAge' });
+      created.spouseId = spouseId;
+      created.unionId = unionId;
+    }
+    const rec = reconcileGenerations(d.graph, { anchorId: d.wizardAnchorId, apply: true });
+    if (!rec.ok) block(t('Bu ebeveyn–çocuk bağı kurulduğunda kuşak tutarsızlığı oluşuyor ve çözülemiyor.'));
+    if (rec.markedUnionIds.length) created.crossGenerationUnions = rec.markedUnionIds;
+    return { created };
+  });
+}
+
+/**
+ * Merge two drawn individuals representing the same real person (clinician
+ * request 2026-12-23): keeps one permanent ID, retires the other, combines
+ * non-conflicting clinical data, redirects all unions/parentage/links,
+ * collapses duplicate unions, and reconciles cross-generation cycles.
+ */
+export function mergePeople(doc, id1, id2) {
+  const plan = computeMergePeoplePlan(graphView(doc), id1, id2);
+  if (!plan.ok) return { ok: false, doc, reason: plan.reason };
+  return commit(doc, (d) => {
+    const g = d.graph;
+    const keep = g.individuals.find((i) => i.id === plan.keepId);
+    const drop = g.individuals.find((i) => i.id === plan.dropId);
+    if (!keep || !drop) block(t('Kişilerden biri çizimde bulunamadı.'));
+
+    // Preserve non-conflicting clinical fields from drop onto keep
+    if (keep.sex === 'unknown' && drop.sex !== 'unknown') keep.sex = drop.sex;
+    for (const f of ['displayLabel', 'age', 'birthDate', 'ageAtDeath', 'causeOfDeath', 'sexAtBirth', 'gestationWeeks']) {
+      if (!String(keep[f] ?? '').trim() && String(drop[f] ?? '').trim()) keep[f] = drop[f];
+    }
+    const notes = [keep.notes, drop.notes].map((s) => String(s || '').trim()).filter(Boolean);
+    if (notes.length === 2 && notes[0] !== notes[1]) keep.notes = notes.join('\n');
+    else if (notes.length) keep.notes = notes[0];
+    if (drop.affected) { keep.affected = true; delete keep.presymptomatic; }
+    if (drop.presymptomatic && !keep.affected) keep.presymptomatic = true;
+    if (drop.carrier) {
+      keep.carrier = true;
+      if (!keep.carrierBasis && drop.carrierBasis) keep.carrierBasis = drop.carrierBasis;
+    }
+    if (drop.deceased) keep.deceased = true;
+    if (drop.recordsReviewed) keep.recordsReviewed = true;
+    if (drop.geneticTest) keep.geneticTest = drop.geneticTest;
+    if (drop.geneticNote && String(drop.geneticNote).trim()) {
+      const kLines = String(keep.geneticNote || '').trim();
+      const dLines = String(drop.geneticNote).trim();
+      keep.geneticNote = !kLines ? dLines : kLines === dLines ? kLines : `${kLines}\n${dLines}`;
+    }
+    if (Array.isArray(drop.conditions) && drop.conditions.length) {
+      const existing = Array.isArray(keep.conditions) ? [...keep.conditions] : [];
+      const seen = new Set(existing.map((c) => normLabel(c?.label || '')));
+      for (const c of drop.conditions) {
+        const key = normLabel(c?.label || '');
+        if (key && !seen.has(key)) { existing.push({ ...c }); seen.add(key); }
+      }
+      keep.conditions = existing;
+    }
+    if (drop.adoptedOut && !keep.adoptedOut) keep.adoptedOut = true;
+    if (d.wizardAnchorId === plan.dropId) d.wizardAnchorId = plan.keepId;
+
+    const redirect = (x) => (x === plan.dropId ? plan.keepId : x);
+    const byPair = new Map();
+    const droppedUnionToKept = new Map();
+    const keptUnions = [];
+    for (const u of g.unions) {
+      u.partners = u.partners.map(redirect);
+      if (u.leftPartner === plan.dropId) u.leftPartner = plan.keepId;
+      const key = [...u.partners].sort().join('|');
+      if (byPair.has(key)) {
+        const main = byPair.get(key);
+        if (u.consanguineous && !main.consanguineous) main.consanguineous = true;
+        if (u.status && u.status !== 'together' && main.status === 'together') main.status = u.status;
+        droppedUnionToKept.set(u.id, main.id);
+      } else {
+        byPair.set(key, u);
+        keptUnions.push(u);
+      }
+    }
+    g.unions = keptUnions;
+
+    const pcrByU = new Map();
+    for (const rel of g.parentChildRelationships) {
+      const uid = droppedUnionToKept.get(rel.unionId) || rel.unionId;
+      const kids = rel.children.map(redirect);
+      const multiples = (rel.multiples || []).map((m) => ({ ...m, children: [...new Set(m.children.map(redirect))] })).filter((m) => m.children.length >= 2);
+      const ownGamete = (rel.ownGamete || []).map((e) => ({ childId: redirect(e.childId), partnerId: redirect(e.partnerId) }));
+      if (!pcrByU.has(uid)) {
+        pcrByU.set(uid, {
+          ...rel,
+          unionId: uid,
+          children: [...new Set(kids)],
+          ...(multiples.length ? { multiples } : {}),
+          ...(ownGamete.length ? { ownGamete } : {}),
+        });
+      } else {
+        const target = pcrByU.get(uid);
+        for (const c of kids) if (!target.children.includes(c)) target.children.push(c);
+        if (multiples.length) target.multiples = [...(target.multiples || []), ...multiples];
+        if (ownGamete.length) target.ownGamete = [...(target.ownGamete || []), ...ownGamete];
+      }
+    }
+    g.parentChildRelationships = [...pcrByU.values()];
+
+    if (g.socialParentLinks?.length) {
+      const seenSocial = new Set();
+      const nextSocial = [];
+      for (const l of g.socialParentLinks) {
+        const nl = {
+          ...l,
+          childId: redirect(l.childId),
+          ...(l.unionId ? { unionId: droppedUnionToKept.get(l.unionId) || l.unionId } : {}),
+          ...(l.personId ? { personId: redirect(l.personId) } : {}),
+        };
+        const sk = nl.unionId ? `${nl.childId}|${nl.unionId}` : `${nl.childId}|p:${nl.personId}`;
+        if (!seenSocial.has(sk)) { seenSocial.add(sk); nextSocial.push(nl); }
+      }
+      g.socialParentLinks = nextSocial;
+    }
+    if (g.reproductiveLinks?.length) {
+      const seenRepro = new Set();
+      const nextRepro = [];
+      for (const l of g.reproductiveLinks) {
+        const nl = { ...l, childId: redirect(l.childId), personId: redirect(l.personId) };
+        const rk = `${nl.childId}|${nl.personId}`;
+        if (!seenRepro.has(rk)) { seenRepro.add(rk); nextRepro.push(nl); }
+      }
+      g.reproductiveLinks = nextRepro;
+    }
+
+    g.individuals = g.individuals.filter((i) => i.id !== plan.dropId);
+    d.ids = retire(d.ids, [plan.dropId, ...droppedUnionToKept.keys()]);
+
+    const rec = reconcileGenerations(g, { anchorId: d.wizardAnchorId, apply: true });
+    if (!rec.ok) block(t('Bu iki kişi birleştirildiğinde kuşak tutarsızlığı oluşuyor ve çözülemiyor.'));
+    return {
+      created: {
+        keptId: plan.keepId,
+        retiredId: plan.dropId,
+        ...(rec.markedUnionIds.length ? { crossGenerationUnions: rec.markedUnionIds } : {}),
+      },
+    };
   });
 }
 

@@ -49,7 +49,7 @@ export function affectedPeople(prevGraph, graph) {
   const noteRoom = (u) => (u.relationshipBackground === 'same_village_or_same_origin' ? Math.round(lineNoteWidth(u.lineNote)) : 0);
   for (const [id, u] of curUnions) {
     const before = prevUnions.get(id);
-    if (!before || before.partners.join('|') !== u.partners.join('|') || noteRoom(before) !== noteRoom(u)) {
+    if (!before || before.partners.join('|') !== u.partners.join('|') || !!before.crossGeneration !== !!u.crossGeneration || noteRoom(before) !== noteRoom(u)) {
       u.partners.forEach(add);
       if (before) before.partners.forEach(add);
     }
@@ -162,7 +162,7 @@ export function withPreviousSides(graph, prevNodes) {
   const at = new Map(prevNodes.map((n) => [n.id, n]));
   let changed = false;
   const unions = (graph.unions || []).map((u) => {
-    if (u.leftPartner || (u.partners || []).length !== 2) return u;
+    if (u.leftPartner || u.crossGeneration || (u.partners || []).length !== 2) return u;
     const [a, b] = u.partners.map((id) => at.get(id));
     if (!a || !b || a.y !== b.y || a.x === b.x) return u;
     // only a couple drawn against the usual man-left: the usual side needs no reminder, and a reminder

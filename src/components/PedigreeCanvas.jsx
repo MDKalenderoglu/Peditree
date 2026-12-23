@@ -192,7 +192,7 @@ function drawStroke(g, edge, dx = 0, dy = 0, cls = 'edge-stroke') {
 // belt-and-suspenders fallback for exportUtils.js and for tests/tools
 // that query the DOM directly.
 const PedigreeCanvas = forwardRef(function PedigreeCanvas(
-  { nodes, edges, selectedNodeId, selectedNodeId2, selectedIds = [], onNodeSelect, onUnionSelect, conditionKey = [], renderQuickBar, patientName = '', onEditText, multiSelect = false, focusTick = 0, onNodeDrop, onBackgroundClick, drawing = null, lang = 'tr', keepAbove = null, lineageMode = false, lineageHighlight = null, onToggleLineage = null, pickingAdoptive = null, onPickAdoptiveTarget = null, onCancelPickAdoptive = null },
+  { nodes, edges, selectedNodeId, selectedNodeId2, selectedIds = [], onNodeSelect, onUnionSelect, conditionKey = [], renderQuickBar, patientName = '', onEditText, multiSelect = false, focusTick = 0, onNodeDrop, onBackgroundClick, drawing = null, lang = 'tr', keepAbove = null, lineageMode = false, lineageHighlight = null, onToggleLineage = null, pickingAdoptive = null, onPickAdoptiveTarget = null, onCancelPickAdoptive = null, pickingLink = null, onPickLinkTarget = null, onCancelPickLink = null },
   forwardedRef
 ) {
   const svgRef = useRef(null);
@@ -474,7 +474,8 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
       return m.highlighted ? `lineage-hl lineage-path-${m.pathIndex}` : 'lineage-dim';
     };
     const edgeClass = (edge, extra = '') => ['edge-stroke', extra, edgeFocus(edge)].filter(Boolean).join(' ');
-    const g = svg.append('g').attr('class', ['pedigree-viewport', lineageOn && 'has-lineage-focus', pickingAdoptive && 'is-picking-adoptive'].filter(Boolean).join(' '));
+    const activePick = pickingAdoptive || pickingLink;
+    const g = svg.append('g').attr('class', ['pedigree-viewport', lineageOn && 'has-lineage-focus', activePick && 'is-picking-adoptive'].filter(Boolean).join(' '));
 
     // =====================
     // DRAW EDGES
@@ -640,7 +641,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
     if (onUnionSelect || (pickingAdoptive && onPickAdoptiveTarget)) {
       edges.filter(e => e.unionId && ['union', 'consanguineousUnion', 'consanguineousUnionUnresolved'].includes(e.type))
         .forEach(edge => {
-          const canPick = !pickingAdoptive || pickingAdoptive.eligibleUnionIds?.has(edge.unionId);
+          const canPick = pickingLink ? false : (!pickingAdoptive || pickingAdoptive.eligibleUnionIds?.has(edge.unionId));
           g.append('path')
             .attr('class', `ui-only union-hit${pickingAdoptive && canPick ? ' adoptive-pick-union' : ''}`)
             .attr('data-union', edge.unionId)
@@ -649,6 +650,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
             .style('cursor', canPick ? 'pointer' : 'not-allowed').style('pointer-events', 'stroke')
             .on('click', (event) => {
               event.stopPropagation();
+              if (pickingLink) return;
               if (pickingAdoptive && onPickAdoptiveTarget) {
                 if (canPick) onPickAdoptiveTarget({ unionId: edge.unionId });
                 return;
@@ -792,13 +794,13 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
             cls += ' node-lineage-dim';
           }
         }
-        if (pickingAdoptive) {
-          cls += pickingAdoptive.eligiblePersonIds?.has(d.id) ? ' adoptive-pick-candidate' : ' adoptive-pick-disabled';
+        if (activePick) {
+          cls += activePick.eligiblePersonIds?.has(d.id) ? ' adoptive-pick-candidate' : ' adoptive-pick-disabled';
         }
         return cls;
       })
       .attr('transform', d => `translate(${d.x},${d.y})`)
-      .style('cursor', d => (pickingAdoptive && !pickingAdoptive.eligiblePersonIds?.has(d.id) ? 'not-allowed' : 'pointer'))
+      .style('cursor', d => (activePick && !activePick.eligiblePersonIds?.has(d.id) ? 'not-allowed' : 'pointer'))
       // keyboard: Tab reaches each person, Enter / Space selects (tablet
       // with a keyboard too; clinician request 2026-10-25)
       .attr('data-node-id', d => d.id)
@@ -814,6 +816,10 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
         event.stopPropagation();
         if (pickingAdoptive && onPickAdoptiveTarget) {
           if (pickingAdoptive.eligiblePersonIds?.has(d.id)) onPickAdoptiveTarget({ personId: d.id });
+          return;
+        }
+        if (pickingLink && onPickLinkTarget) {
+          if (pickingLink.eligiblePersonIds?.has(d.id)) onPickLinkTarget(d.id);
           return;
         }
         const additive = event.metaKey || event.ctrlKey || event.shiftKey || multiSelect;
@@ -838,7 +844,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
       // double-click a symbol to type or clear the number inside (NSGC multiple individuals; clinician 2026-12-21)
       .on('dblclick', (event, d) => {
         event.stopPropagation();
-        if (pickingAdoptive) return;
+        if (activePick) return;
         lastNodeClickRef.current = { id: null, at: 0 };
         const shapeEl = event.currentTarget.querySelector('.pedigree-shape') || event.currentTarget;
         startEdit('groupCount', d.id, isGroup(d) ? String(d.count) : '', shapeEl);
@@ -849,6 +855,10 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
         event.stopPropagation();
         if (pickingAdoptive && onPickAdoptiveTarget) {
           if (pickingAdoptive.eligiblePersonIds?.has(d.id)) onPickAdoptiveTarget({ personId: d.id });
+          return;
+        }
+        if (pickingLink && onPickLinkTarget) {
+          if (pickingLink.eligiblePersonIds?.has(d.id)) onPickLinkTarget(d.id);
           return;
         }
         onNodeSelect(d.id, { additive: event.shiftKey || multiSelect });
@@ -1349,7 +1359,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
     }
 
 
-  }, [nodes, edges, selectedNodeId, selectedNodeId2, selectedIds, onNodeSelect, onUnionSelect, conditionKey, placeQuickBar, patientName, startEdit, multiSelect, focusTick, onNodeDrop, onBackgroundClick, drawing, fontsTick, lang, holdPlace, notePlace, lineageMode, lineageHighlight, pickingAdoptive, onPickAdoptiveTarget]);
+  }, [nodes, edges, selectedNodeId, selectedNodeId2, selectedIds, onNodeSelect, onUnionSelect, conditionKey, placeQuickBar, patientName, startEdit, multiSelect, focusTick, onNodeDrop, onBackgroundClick, drawing, fontsTick, lang, holdPlace, notePlace, lineageMode, lineageHighlight, pickingAdoptive, onPickAdoptiveTarget, pickingLink, onPickLinkTarget]);
 
   // the drawing area changes size (window, side panel): the drawing moves on
   // screen, and the paper with it
@@ -1483,6 +1493,17 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
             <button className="ui-btn ui-btn-sm" onClick={onCancelPickAdoptive}>{t('İptal')}</button>
           )}
         </div>
+      ) : pickingLink ? (
+        <div className="lineage-banner adoptive-pick-banner" role="status" aria-live="polite">
+          <MousePointerClick size={14} className="lineage-banner-icon" aria-hidden="true" />
+          <div className="lineage-banner-body">
+            <span className="lineage-banner-title">{t('Bağlantı seçimi')}</span>
+            <span className="lineage-banner-detail">{t('{who} ile bağlanacak ikinci kişiye tıklayın (eş, kardeş, ebeveyn–çocuk ya da birleştir).', { who: pickingLink.fromLabel })}</span>
+          </div>
+          {onCancelPickLink && (
+            <button className="ui-btn ui-btn-sm" onClick={onCancelPickLink}>{t('İptal')}</button>
+          )}
+        </div>
       ) : lineageSummary && (
         <div className={`lineage-banner lineage-banner-${lineageSummary.tone}`} role="status" aria-live="polite">
           <GitBranch size={14} className="lineage-banner-icon" aria-hidden="true" />
@@ -1521,9 +1542,9 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
         ref={attachSvgRef}
         width="100%"
         height="100%"
-        style={{ cursor: pickingAdoptive ? 'crosshair' : 'grab' }}
+        style={{ cursor: (pickingAdoptive || pickingLink) ? 'crosshair' : 'grab' }}
       />
-      {anchor && renderQuickBar && !editing && !pickingAdoptive && renderQuickBar(anchor, panBy)}
+      {anchor && renderQuickBar && !editing && !pickingAdoptive && !pickingLink && renderQuickBar(anchor, panBy)}
       {editing && (() => {
         if (editing.kind === 'groupCount') {
           return (

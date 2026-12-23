@@ -100,7 +100,7 @@ export function deriveConsanguinity(graph) {
       // remember when only the drawing made them consanguineous
       if (!u.consanguineous) u.consanguinityFromStructure = true;
       u.consanguineous = true;
-      if (!KEEP_DECLARED.has(u.consanguinityDegree)) u.consanguinityDegree = kin.degree;
+      if (u.consanguinityFromStructure || !KEEP_DECLARED.has(u.consanguinityDegree)) u.consanguinityDegree = kin.degree;
     } else if (u.consanguinityFromStructure) {
       // the shared ancestors are gone and nobody declared it: no double line
       // (audit 2026-10-25; it used to stay as "reported")

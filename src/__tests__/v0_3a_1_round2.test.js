@@ -152,11 +152,11 @@ describe('v0.3a.1 round 2 — computeSiblingCreationPlan ("Kardeş Yap" safety)'
     expect(plan.ok).toBe(true);
   });
 
-  it('blocks when either individual is the proband', () => {
+  it('blocks making an ancestor and descendant siblings (proband + maternal grandfather)', () => {
     const state = usePedigreeStore.getState();
     const plan = computeSiblingCreationPlan(state.pedigreeData, 'proband', 'mat_gf');
     expect(plan.ok).toBe(false);
-    expect(plan.reason).toMatch(/[Pp]roband/);
+    expect(plan.reason).toMatch(/soy bağı/);
   });
 
   it('blocks two already-partnered individuals', () => {
@@ -167,7 +167,7 @@ describe('v0.3a.1 round 2 — computeSiblingCreationPlan ("Kardeş Yap" safety)'
     expect(plan.ok).toBe(false);
   });
 
-  it('blocks two individuals at different generations (would corrupt sibling-generation invariants)', () => {
+  it('reconciles two non-ancestral individuals at different generations via cross-generation union (clinician 2026-12-23)', () => {
     usePedigreeStore.getState().addSpouseTo('proband', 'female'); // generation 3
     let state = usePedigreeStore.getState();
     const spouse1 = state.lastCreated.spouseId;
@@ -176,8 +176,8 @@ describe('v0.3a.1 round 2 — computeSiblingCreationPlan ("Kardeş Yap" safety)'
     const spouse2 = state.lastCreated.spouseId;
 
     const plan = computeSiblingCreationPlan(state.pedigreeData, spouse1, spouse2);
-    expect(plan.ok).toBe(false);
-    expect(plan.reason).toMatch(/farklı kuşaklarda/);
+    expect(plan.ok).toBe(true);
+    expect(plan.crossGenerationUnions?.length).toBeGreaterThan(0);
   });
 
   it('addCustomConsanguinity itself remains a real biological link (builder-level fact)', () => {

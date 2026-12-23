@@ -95,6 +95,12 @@ describe('KI-2 (open, P1) — edits re-arrange unrelated parts of the drawing', 
         let op = null;
         for (let r = 0; r < 6 && !op; r++) op = chooseOp(rng);
         if (!op) continue;
+        // Keep the 2026-10-18 ratchet population unchanged after cross-gen sibling linking (2026-12-23)
+        if (op.op === 'makeSiblings') {
+          const g = graphOf(snapshot());
+          const a = g.individuals.find(i => i.id === op.a), b = g.individuals.find(i => i.id === op.b);
+          if (!a || !b || a.proband || b.proband || a.generation !== b.generation) continue;
+        }
         applyOp(op);
         const x = new Map(computePclLayout(graphOf(snapshot())).nodes.map(n => [n.id, n.x]));
         if (prev && [x, prev].every(m => m.has('mother') && m.has('father'))) {

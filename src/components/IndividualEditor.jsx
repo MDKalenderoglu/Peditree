@@ -6,8 +6,8 @@
  * independently of what this panel offers.
  */
 import { useState } from 'react';
-import { X, Trash2, ArrowLeft, ArrowRight, ChevronDown, ChevronUp, GitBranch, MousePointerClick } from 'lucide-react';
-import { computeSiblingCreationPlan, computeUnionCreationPlan } from '../state/usePedigreeStore';
+import { X, Trash2, ArrowLeft, ArrowRight, ChevronDown, ChevronUp, GitBranch, MousePointerClick, Link2 } from 'lucide-react';
+import { computeSiblingCreationPlan, computeUnionCreationPlan, computeParentChildLinkPlan, computeMergePeoplePlan } from '../state/usePedigreeStore';
 import { AGE_EXAMPLE, shownAge } from '../utils/age';
 import { computePedigreeIds } from '../utils/pedigreeNumbering';
 import { degreeLabel, kinshipOf, kinshipCoefficient, childInbreeding, formatCoefficient, cousinMarriageName } from '../graph/kinship';
@@ -470,13 +470,22 @@ function MergeCard({ check, onMerge, ids }) {
   );
 }
 
-function TwoPersonActions({ node, node2, pedigreeData, onCreateUnion, onMakeSiblings, onClearSelection, unionProps, onSetMultipleBirth, bulk, merge, lineageMode, onToggleLineage }) {
+function TwoPersonActions({ node, node2, pedigreeData, onCreateUnion, onMakeSiblings, onLinkParentChild, onMergePeople, onClearSelection, unionProps, onSetMultipleBirth, bulk, merge, lineageMode, onToggleLineage }) {
   // Authoritative safety checks (self/duplicate, pregnancy loss, siblings,
   // cross-generation; two different parent unions cannot be merged).
   const allowSameSex = useViewSettings((st) => !!st.view.sameSexPartners);
+  const [unionChoice, setUnionChoice] = useState(null); // { pairKey, dir: '12' | '21' }
+  const pairKey = `${node.id}|${node2.id}`;
+  const activeUnionDir = unionChoice && unionChoice.pairKey === pairKey ? unionChoice.dir : null;
+
   const unionPlan = computeUnionCreationPlan(pedigreeData, node.id, node2.id, { allowSameSex });
   const siblingPlan = computeSiblingCreationPlan(pedigreeData, node.id, node2.id);
   const siblingBlocked = !siblingPlan.ok || siblingPlan.action === 'noop';
+  const pcPlan12 = computeParentChildLinkPlan(pedigreeData, node.id, node2.id, { allowSameSex });
+  const pcPlan21 = computeParentChildLinkPlan(pedigreeData, node2.id, node.id, { allowSameSex });
+  const pcReady = (p) => (p.ok && p.action !== 'noop') || !!p.needsUnionChoice;
+  const mergePlan = computeMergePeoplePlan(pedigreeData, node.id, node2.id);
+
   const couple = (pedigreeData.unions || []).find(u => u.partners.includes(node.id) && u.partners.includes(node2.id));
   const parentRel = (id) => (pedigreeData.parentChildRelationships || []).find(r => r.children.includes(id));
   const siblings = !!parentRel(node.id) && parentRel(node.id) === parentRel(node2.id)
@@ -488,6 +497,18 @@ function TwoPersonActions({ node, node2, pedigreeData, onCreateUnion, onMakeSibl
     const human = p.displayLabel || shownLabel(p.label);
     return pid ? (human ? `${pid} — ${human}` : pid) : (human || t('birey'));
   };
+  const shortLabel = (p) => {
+    const pid = pedigreeIds.get(p.id)?.displayId;
+    const custom = p.displayLabel;
+    return pid ? (custom ? `${pid} (${custom})` : pid) : (custom || shownLabel(p.label) || t('birey'));
+  };
+  const partnerNameForUnion = (uid, parentId) => {
+    const u = (pedigreeData.unions || []).find(x => x.id === uid);
+    const otherId = u?.partners?.find(id => id !== parentId);
+    const other = (pedigreeData.individuals || []).find(i => i.id === otherId);
+    return other ? shortLabel(other) : t('Eş');
+  };
+  const hasAutoCrossGen = !!(siblingPlan.crossGenerationUnions?.length || pcPlan12.crossGenerationUnions?.length || pcPlan21.crossGenerationUnions?.length || mergePlan.crossGenerationUnions?.length);
 
   return (
     <>
@@ -526,6 +547,64 @@ function TwoPersonActions({ node, node2, pedigreeData, onCreateUnion, onMakeSibl
             {t('Kardeş yap')}
           </button>
           {siblingBlocked && <div className="field-hint">{siblingPlan.reason}</div>}
+          {onLinkParentChild && (
+            <>
+              <span className="field-label" style={{ marginTop: 6 }}>{t('Ebeveyn – çocuk yap')}</span>
+              <button className="ui-btn ui-btn-sm" disabled={!pcReady(pcPlan12)} title={!pcReady(pcPlan12) ? pcPlan12.reason : undefined}
+                onClick={() => {
+                  if (pcPlan12.needsUnionChoice) setUnionChoice(activeUnionDir === '12' ? null : { pairKey, dir: '12' });
+                  else onLinkParentChild(node.id, node2.id);
+                }}>
+                {t('{parent} → {child} ebeveyni yap', { parent: shortLabel(node), child: shortLabel(node2) })}
+              </button>
+              {activeUnionDir === '12' && pcPlan12.needsUnionChoice && (
+                <div className="field-col">
+                  <span className="field-hint">{t('Hangi eşten olan çocuk olarak bağlansın?')}</span>
+                  <div className="btn-row btn-wrap">
+                    {pcPlan12.unionIds.map(uid => (
+                      <button key={uid} className="ui-btn ui-btn-sm" onClick={() => { setUnionChoice(null); onLinkParentChild(node.id, node2.id, { unionId: uid }); }}>
+                        {t('Eş: {name}', { name: partnerNameForUnion(uid, node.id) })}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <button className="ui-btn ui-btn-sm" disabled={!pcReady(pcPlan21)} title={!pcReady(pcPlan21) ? pcPlan21.reason : undefined}
+                onClick={() => {
+                  if (pcPlan21.needsUnionChoice) setUnionChoice(activeUnionDir === '21' ? null : { pairKey, dir: '21' });
+                  else onLinkParentChild(node2.id, node.id);
+                }}>
+                {t('{parent} → {child} ebeveyni yap', { parent: shortLabel(node2), child: shortLabel(node) })}
+              </button>
+              {activeUnionDir === '21' && pcPlan21.needsUnionChoice && (
+                <div className="field-col">
+                  <span className="field-hint">{t('Hangi eşten olan çocuk olarak bağlansın?')}</span>
+                  <div className="btn-row btn-wrap">
+                    {pcPlan21.unionIds.map(uid => (
+                      <button key={uid} className="ui-btn ui-btn-sm" onClick={() => { setUnionChoice(null); onLinkParentChild(node2.id, node.id, { unionId: uid }); }}>
+                        {t('Eş: {name}', { name: partnerNameForUnion(uid, node2.id) })}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {!pcReady(pcPlan12) && !pcReady(pcPlan21) && (
+                <div className="field-hint">{pcPlan12.reason || pcPlan21.reason}</div>
+              )}
+            </>
+          )}
+          {onMergePeople && !siblings && (
+            <>
+              <button className="ui-btn ui-btn-sm" disabled={!mergePlan.ok} title={!mergePlan.ok ? mergePlan.reason : t('İki koldan ayrı çizilmiş aynı kişiyi tek sembolde birleştirir')}
+                onClick={() => onMergePeople(node.id, node2.id)}>
+                {t('Aynı kişi olarak birleştir')}
+              </button>
+              {mergePlan.ok && <div className="field-hint">{t('İki koldan ayrı çizilmiş aynı kişiyi tek sembolde birleştirir; ortak ata oluşursa akrabalık otomatik çift çizgi olur.')}</div>}
+            </>
+          )}
+          {hasAutoCrossGen && (
+            <div className="field-hint">{t('Kuşak farkı otomatik düzenlenir; ortak ata oluşursa akrabalık çizgisi kendiliğinden çift çizgiye dönüşür.')}</div>
+          )}
         </div>
         )}
         {bulk}
@@ -537,7 +616,7 @@ function TwoPersonActions({ node, node2, pedigreeData, onCreateUnion, onMakeSibl
 
 export default function IndividualEditor({
   node, node2, pedigreeData, onUpdate, onAddChild,
-  onDeleteIndividual, onCreateUnion, onMakeSiblings,
+  onDeleteIndividual, onCreateUnion, onMakeSiblings, onLinkParentChild, onMergePeople,
   onClearSelection, onReorderChild, onSetUnionRelationshipBackground, onSetLineNote, onSetUnionStatus, onSetChildlessness,
   onSetPregnancyKind, onSetGestationWeeks,
   onSetMultipleBirth, onAddMultiple, onSetZygosity, onLeaveMultiple,
@@ -546,6 +625,7 @@ export default function IndividualEditor({
   selectedNodes = [], onUpdateMany, onSetFindingStatusMany, onAddFindingMany,
   lineageMode = false, onToggleLineage = null,
   pickingAdoptive = false, onStartPickAdoptive = null, onCancelPickAdoptive = null,
+  pickingLink = false, onStartPickLink = null, onCancelPickLink = null,
 }) {
   const { panel } = usePanelPrefs();
   const tip = usePanelTip();
@@ -585,7 +665,7 @@ export default function IndividualEditor({
   if (node && node2) {
     return (
       <TwoPersonActions node={node} node2={node2} pedigreeData={pedigreeData}
-        onCreateUnion={onCreateUnion} onMakeSiblings={onMakeSiblings} onClearSelection={onClearSelection}
+        onCreateUnion={onCreateUnion} onMakeSiblings={onMakeSiblings} onLinkParentChild={onLinkParentChild} onMergePeople={onMergePeople} onClearSelection={onClearSelection}
         unionProps={{ onAddChild, onSetUnionStatus, onSetUnionRelationshipBackground, onSetLineNote, parentsCons, onSetChildlessness, lineageMode, onToggleLineage }} onSetMultipleBirth={onSetMultipleBirth}
         bulk={bulk} merge={merge} lineageMode={lineageMode} onToggleLineage={onToggleLineage} />
     );
@@ -650,6 +730,15 @@ export default function IndividualEditor({
             <span className="field-hint">{t('Akraba eklemek ya da bulgu, durum, ikiz ve not girmek için çizimde bu kişinin çevresindeki düğmeleri kullanabilirsiniz. Düğmeler görünmüyorsa kişinin sembolüne yeniden tıklayın.')}</span>
             <button className="ui-btn ui-btn-sm ui-btn-ghost" onClick={tip.dismiss}>{t('Anladım')}</button>
           </div>
+        )}
+
+        {!node.placeholder && !group && onStartPickLink && (pedigreeData?.individuals || []).filter(i => !i.placeholder && i.id !== node.id).length > 0 && (
+          <button className={`ui-btn ui-btn-sm${pickingLink ? ' ui-btn-primary' : ''}`}
+            aria-pressed={pickingLink}
+            title={t('Çizimden ikinci bir kişiye tıklayarak eş, kardeş, ebeveyn–çocuk bağı kurun ya da aynı kişi olarak birleştirin')}
+            onClick={() => (pickingLink ? onCancelPickLink && onCancelPickLink() : onStartPickLink())}>
+            <Link2 size={14} aria-hidden="true" /> {pickingLink ? t('Bağlantı seçimini iptal et') : t('Pedigriden kişiyle bağla (eş, kardeş, ebeveyn…)')}
+          </button>
         )}
 
         {/* several people in one symbol: the number, the sex, "Tek tek ayır" (clinician decisions 2026-11-01) */}

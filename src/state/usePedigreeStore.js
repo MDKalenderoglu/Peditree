@@ -51,6 +51,7 @@ import {
 // with the graph operations); re-exported here for existing callers.
 import {
   computeDeletionPlan, computeUnionCreationPlan, computeSiblingCreationPlan,
+  computeParentChildLinkPlan, computeMergePeoplePlan,
   computeAddParentsPlan, computeAddSiblingPlan,
 } from '../graph/plans';
 import { t } from '../i18n';
@@ -60,6 +61,7 @@ import { useViewSettings } from '../utils/drawingStyle';
 const sameSexAllowed = () => !!useViewSettings.getState().view.sameSexPartners;
 export {
   computeDeletionPlan, computeUnionCreationPlan, computeSiblingCreationPlan,
+  computeParentChildLinkPlan, computeMergePeoplePlan,
   computeAddParentsPlan, computeAddSiblingPlan,
 };
 
@@ -286,13 +288,13 @@ export const usePedigreeStore = create((zSet, get) => {
    * drawing newly ambiguous (new graph error or new layout ambiguity, see
    * relationshipSafety.js) is refused instead of committed.
    */
-  const applyGuarded = (result) => {
+  const applyGuarded = (result, extra = {}) => {
     const state = get();
-    if (!result || !result.ok || result.doc === state.doc) return apply(result);
+    if (!result || !result.ok || result.doc === state.doc) return apply(result, extra);
     const derived = deriveAll(result.doc, state.ui, editContext(state));
     const assessment = assessRelationshipMutation(state.integrityIssues, derived.integrityIssues);
     if (assessment.blocked) return apply({ ok: false, doc: state.doc, reason: assessment.reason });
-    return apply(result, {}, derived);
+    return apply(result, extra, derived);
   };
 
   /** What an edit's relayout starts from: the previous graph and what was drawn. */
@@ -345,6 +347,7 @@ export const usePedigreeStore = create((zSet, get) => {
       const ids = state.selectedIds || [];
       return sel(ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]);
     }),
+    selectPair: (id1, id2) => zSet(() => sel([id1, id2].filter(Boolean))),
     dismissActionNotice: () => zSet(() => ({ actionNotice: null })),
     // the language changed (i18n): the notices on screen are worded again; the drawing does not move
     retell: () => zSet((state) => {
@@ -482,6 +485,11 @@ export const usePedigreeStore = create((zSet, get) => {
     addParentsTo: (targetId, opts = {}) => applyGuarded(ops.addParents(get().doc, targetId, opts)),
     addSiblingTo: (targetId, sex = 'unknown', extra = {}) => applyGuarded(ops.addSibling(get().doc, targetId, { sex, ...extra })),
     createUnionBetween: (id1, id2, opts = {}) => applyGuarded(ops.linkPartners(get().doc, id1, id2, { allowSameSex: sameSexAllowed(), ...opts })),
+    linkParentChild: (parentId, childId, opts = {}) => applyGuarded(ops.linkParentChild(get().doc, parentId, childId, { allowSameSex: sameSexAllowed(), ...opts })),
+    mergePeople: (id1, id2) => {
+      const r = ops.mergePeople(get().doc, id1, id2);
+      return applyGuarded(r, r.ok && r.created?.keptId ? sel([r.created.keptId]) : {});
+    },
     // social (non-biological) parenthood — model + layout in Faz 2b; editor UI in Faz 4
     addSocialParentLink: (childId, unionId, kind) => applyGuarded(ops.addSocialParentLink(get().doc, childId, unionId, kind)),
     removeSocialParentLink: (childId, unionId) => apply(ops.removeSocialParentLink(get().doc, childId, unionId)),
