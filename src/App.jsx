@@ -28,7 +28,7 @@ import { nameCase } from './utils/nameCase';
 import { RELEASE_STAGE } from './utils/appInfo';
 import { watchToolbar, overflowed } from './utils/toolbarFit';
 import { placeBarPopovers } from './utils/barPopovers';
-import { Download, Image as ImageIcon, AlertTriangle, FilePlus2, Undo2, Redo2, Save, FolderOpen, Info, Quote, MessageSquareText, CheckSquare, Share2, Printer, SlidersHorizontal, ChevronDown, FileCode2, FileText, Table2, MoreHorizontal, Check, CircleHelp, UserRound, Maximize, Minimize, Menu as MenuIcon, X as XIcon, ChevronLeft } from 'lucide-react';
+import { Download, Image as ImageIcon, AlertTriangle, FilePlus2, Undo2, Redo2, Save, FolderOpen, Info, Quote, MessageSquareText, CheckSquare, Share2, Printer, SlidersHorizontal, ChevronDown, FileCode2, FileText, Table2, MoreHorizontal, Check, CircleHelp, UserRound, Maximize, Minimize, Menu as MenuIcon, X as XIcon, ChevronLeft, RefreshCw } from 'lucide-react';
 import './styles/app.css';
 import './styles/ui.css';
 // the clinician's logo (docs/brand/peditree-logo.webp): the tree, and the name in its own lettering
@@ -38,6 +38,7 @@ import { kinTerm } from './graph/kinTerm';
 import { computeLineageHighlight } from './graph/lineageHighlight';
 import TidyIcon from './components/TidyIcon';
 import { useKeyboardRoom } from './utils/keyboardRoom';
+import { subscribeSwUpdate } from './utils/offlineSw';
 
 /** The buttons that may wait in "Diğer" (⋯) on a narrow bar: icon and name (App runMore does what they do). */
 const MORE = {
@@ -342,6 +343,8 @@ function App() {
   const { ui: uiLang, drawing: drawingChoice } = useLang();
   const drawLang = drawingLangOf({ ui: uiLang, drawing: drawingChoice });
   // UXR-1: lineage/relationship path focus (standard view by default, remembered for the session)
+  const [swUpdate, setSwUpdate] = React.useState(null);
+  React.useEffect(() => subscribeSwUpdate((apply) => setSwUpdate(() => apply)), []);
   const [lineageMode, setLineageMode] = React.useState(() => {
     try { return typeof sessionStorage !== 'undefined' && sessionStorage.getItem('peditree.lineageMode.v1') === '1'; } catch { return false; }
   });
@@ -1462,6 +1465,14 @@ function App() {
             <p className="notice-text">
               {t('Tarayıcının depolama alanı dolu ya da kapalı olduğundan son değişiklikler sayfa yenilendiğinde kaybolabilir. Çalışmanızı “Kaydet” ile bir dosyaya kaydetmeniz önerilir.')}
             </p>
+          </div>
+        )}
+        {swUpdate && (
+          <div className="save-tip" role="status">
+            <RefreshCw size={16} aria-hidden="true" />
+            <span className="save-tip-text">{t('PediTree’nin yeni bir sürümü hazır.')}</span>
+            <button className="ui-btn ui-btn-primary save-tip-go" onClick={() => { flushAutosave(); swUpdate(); }}>{t('Yenile')}</button>
+            <button className="notice-dismiss" onClick={() => setSwUpdate(null)} title={t('Kapat')} aria-label={t('Kapat')}>×</button>
           </div>
         )}
         {/* a slim line, not a box (clinician 2026-11-10: the reminder took a third of a phone's screen) */}

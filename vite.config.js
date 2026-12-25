@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { offlineSwPlugin } from './src/build/offlineSwPlugin.js'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), offlineSwPlugin()],
   // shown in "PediTree hakkında" (src/utils/appInfo.js)
   define: { __BUILD_DATE__: JSON.stringify(new Date().toLocaleDateString('sv-SE')) },
   test: {

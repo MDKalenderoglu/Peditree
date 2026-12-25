@@ -1286,6 +1286,10 @@ const EN = {
   'doğum tarihi': 'date of birth',
   'ölüm yaşı': 'age at death',
   'ölüm nedeni': 'cause of death',
+
+  // ── offline PWA update banner ──
+  'PediTree’nin yeni bir sürümü hazır.': 'A new version of PediTree is ready.',
+  'Yenile': 'Reload',
 };
 
 export default EN;

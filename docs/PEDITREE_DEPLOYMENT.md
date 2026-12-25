@@ -31,8 +31,12 @@ Netlify'a (Domain management) birkaç tıklamayla bağlanır.
 | `public/manifest.webmanifest`, `public/icon-*.png` | Tablet / telefonda "Ana ekrana ekle" ile uygulama gibi açılır. |
 | `.node-version` | Netlify'ın derlemede kullandığı Node sürümü (Vite 8 için ≥ 20.19). |
 
-Çevrimdışı çalışma (service worker) bilerek eklenmedi: eski bir sürümün cihazda takılı kalması
-klinik bir araçta risk; pilottan sonra güncelleme uyarısıyla birlikte ele alınacak.
+Çevrimdışı çalışma (PWA): derleme sırasında `src/build/offlineSwPlugin.js` tarafından üretilen
+ağ-öncelikli (network-first) bir service worker (`/sw.js`, `Cache-Control: no-cache`,
+`worker-src 'self'`) yalnızca aynı kökenden gelen uygulama dosyalarını önbellekler. Yeni bir sürüm
+yüklendiğinde açık klinik sekme kendiliğinden yenilenmez; üstte sessiz bir "Yeni sürüm hazır →
+Yenile" şeridi görünür ve kullanıcı onayladığında `flushAutosave()` çalıştırılarak açık çizim
+kaybedilmeden güncelleme uygulanır.
 
 ## Yerelde deneme
 

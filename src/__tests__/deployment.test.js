@@ -15,10 +15,13 @@ describe('published site', () => {
     expect(csp).toMatch(/default-src 'self'/);
     expect(csp).toMatch(/script-src 'self';/);
     expect(csp).toMatch(/connect-src 'self';/);
+    expect(csp).toMatch(/worker-src 'self';/);
     expect(csp).toMatch(/form-action 'none'/);
     expect(csp).toMatch(/frame-ancestors 'none'/);
     // no other host anywhere in the policy
     expect(csp).not.toMatch(/https?:|\*\.|\s\*[;\s]/);
+    // service worker is never aggressively cached so updates reach clinicians immediately
+    expect(headers).toMatch(/\/sw\.js\s+Cache-Control:\s*no-cache/);
   });
 
   it('stays out of search engines during the pilot', () => {

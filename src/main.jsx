@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import CrashScreen from './components/CrashScreen.jsx'
+import { initOfflineSw } from './utils/offlineSw.js'
 
 // development only: draw a family with every mark and list overlaps; the open
 // family is put back afterwards (src/audit/markCollisions.js runMarkAudit)
@@ -26,3 +27,5 @@ createRoot(document.getElementById('root')).render(
     </CrashScreen>
   </StrictMode>,
 )
+
+initOfflineSw()
