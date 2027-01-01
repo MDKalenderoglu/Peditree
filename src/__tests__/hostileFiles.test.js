@@ -99,6 +99,9 @@ describe('a hostile project file', () => {
       (f) => { f.graph.unions[0].lineNote = ['x']; },
       (f) => { f.graph.unions[0].status = {}; },
       (f) => { f.graph.individuals[0].count = {}; },
+      (f) => { f.graph.parentChildRelationships[0].multiples = 'bad'; },
+      (f) => { f.graph.parentChildRelationships[0].multiples = [{ id: 'M1', children: 'bad' }]; },
+      (f) => { f.graph.parentChildRelationships[0].multiples = [{ id: 'M1', children: ['proband'], zygosity: {} }]; },
     ];
     for (const [k, mutate] of cases.entries()) {
       const f = fileOf();

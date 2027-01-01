@@ -240,6 +240,55 @@ describe('Same-person merging (mergePeople)', () => {
     expect(conflict.ok).toBe(false);
     expect(conflict.reason).toMatch(/farklı/);
   });
+
+  it('preserves consultand when merging a proband with a consultand', () => {
+    const aunt = S().addSiblingTo('mother', 'female');
+    expect(aunt.ok).toBe(true);
+    const auntSp = S().addSpouseTo(aunt.created.childId, 'male');
+    expect(auntSp.ok).toBe(true);
+    const cousin = S().addChildToUnion(auntSp.created.unionId, 'female');
+    expect(cousin.ok).toBe(true);
+    const cousinSp = S().addSpouseTo(cousin.created.childId, 'male');
+    expect(cousinSp.ok).toBe(true);
+    const otherId = cousinSp.created.spouseId;
+    expect(S().setConsultand(otherId).ok).toBe(true);
+    expect(person('proband').proband).toBe(true);
+    expect(person(otherId).consultand).toBe(true);
+
+    const r = S().mergePeople('proband', otherId);
+    expect(r.ok).toBe(true);
+    expect(errors()).toEqual([]);
+    expect(r.created.keptId).toBe('proband');
+    expect(person('proband').proband).toBe(true);
+    expect(person('proband').consultand).toBe(true);
+  });
+
+  it('refuses conflicting geneticTest values and preserves a single-sided geneticTest', () => {
+    const { patGm, matPGm } = buildOnceRemovedBranches();
+    expect(S().updateIndividual(matPGm.id, { geneticTest: 'tested', geneticNote: 'FBN1' }).ok).toBe(true);
+    const r = S().mergePeople(patGm.id, matPGm.id);
+    expect(r.ok).toBe(true);
+    expect(person(r.created.keptId).geneticTest).toBe('tested');
+    expect(person(r.created.keptId).geneticNote).toBe('FBN1');
+
+    // Reset and test conflicting unnormalized/distinct geneticTest values
+    S().resetPedigree();
+    const b2 = buildOnceRemovedBranches();
+    const raw = structuredClone(S().pedigreeData);
+    raw.individuals.find((i) => i.id === b2.patGm.id).geneticTest = 'positive';
+    raw.individuals.find((i) => i.id === b2.matPGm.id).geneticTest = 'negative';
+    const conflict = computeMergePeoplePlan(raw, b2.patGm.id, b2.matPGm.id);
+    expect(conflict.ok).toBe(false);
+    expect(conflict.reason).toMatch(/genetik test/);
+
+    // Through the store, both 'tested' with distinct notes keep both notes
+    expect(S().updateIndividual(b2.patGm.id, { geneticTest: 'tested', geneticNote: 'pozitif' }).ok).toBe(true);
+    expect(S().updateIndividual(b2.matPGm.id, { geneticTest: 'tested', geneticNote: 'negatif' }).ok).toBe(true);
+    const r2 = S().mergePeople(b2.patGm.id, b2.matPGm.id);
+    expect(r2.ok).toBe(true);
+    expect(person(r2.created.keptId).geneticTest).toBe('tested');
+    expect(person(r2.created.keptId).geneticNote).toBe('pozitif\nnegatif');
+  });
 });
 
 describe('Screen UI — canvas "Pedigriden kişiyle bağla" & direct two-person linking', () => {

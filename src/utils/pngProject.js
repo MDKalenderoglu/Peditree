@@ -88,13 +88,15 @@ export function readProject(png) {
   for (const c of chunks(bytes)) {
     if (c.type !== 'iTXt' || keywordOf(bytes, c) !== KEYWORD) continue;
     if (crc32(bytes.subarray(c.start + 4, c.dataStart + c.length)) !== u32(bytes, c.dataStart + c.length)) return null;
+    const end = c.dataStart + c.length;
     let p = c.dataStart + KEYWORD.length + 1;
-    if (bytes[p] !== 0) return null; // compressed: never written by PediTree
+    if (p + 2 > end || bytes[p] !== 0) return null; // truncated or compressed: never written by PediTree
     p += 2;
-    p = bytes.indexOf(0, p) + 1; // language tag
-    p = bytes.indexOf(0, p) + 1; // translated keyword
-    if (p <= 0 || p > c.dataStart + c.length) return null;
-    return new TextDecoder().decode(bytes.subarray(p, c.dataStart + c.length));
+    const langEnd = bytes.indexOf(0, p);
+    if (langEnd < 0 || langEnd >= end) return null;
+    const transEnd = bytes.indexOf(0, langEnd + 1);
+    if (transEnd < 0 || transEnd >= end) return null;
+    return new TextDecoder().decode(bytes.subarray(transEnd + 1, end));
   }
   return null;
 }

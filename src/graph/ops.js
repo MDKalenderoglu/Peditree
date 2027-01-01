@@ -625,8 +625,9 @@ export function mergePeople(doc, id1, id2) {
       if (!keep.carrierBasis && drop.carrierBasis) keep.carrierBasis = drop.carrierBasis;
     }
     if (drop.deceased) keep.deceased = true;
+    if (drop.consultand) keep.consultand = true;
     if (drop.recordsReviewed) keep.recordsReviewed = true;
-    if (drop.geneticTest) keep.geneticTest = drop.geneticTest;
+    if (!keep.geneticTest && drop.geneticTest) keep.geneticTest = drop.geneticTest;
     if (drop.geneticNote && String(drop.geneticNote).trim()) {
       const kLines = String(keep.geneticNote || '').trim();
       const dLines = String(drop.geneticNote).trim();

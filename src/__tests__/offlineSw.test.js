@@ -42,8 +42,10 @@ describe('buildServiceWorkerSource', () => {
     expect(precacheBlock).not.toContain('/sw.js');
     expect(precacheBlock).not.toContain('.map');
 
-    // Same-origin guard, network-first navigation, cache-first /assets/, explicit SKIP_WAITING
+    // Same-origin guard, HTTP(S) protocol guard, basic response check, network-first navigation, cache-first /assets/, explicit SKIP_WAITING
+    expect(src).toContain("url.protocol !== 'http:' && url.protocol !== 'https:'");
     expect(src).toContain('url.origin !== self.location.origin');
+    expect(src.match(/res\.type === 'basic'/g)).toHaveLength(3);
     expect(src).toContain("req.mode === 'navigate'");
     expect(src).toContain("caches.match('/index.html')");
     expect(src).toContain("url.pathname.startsWith('/assets/')");

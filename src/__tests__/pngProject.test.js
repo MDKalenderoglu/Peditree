@@ -37,6 +37,31 @@ describe('the PediTree file inside a PNG', () => {
     expect(readProject(out)).toBeNull();
     expect(readProject(new TextEncoder().encode('{"a":1}'))).toBeNull();
   });
+
+  it('a crafted iTXt chunk missing language/translated-keyword NUL separators returns null', () => {
+    const sig = [137, 80, 78, 71, 13, 10, 26, 10];
+    const ihdr = [0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222];
+    const body = new TextEncoder().encode('peditree\0\0\0ABCD');
+    const table = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      table[n] = c >>> 0;
+    }
+    const crc32 = (bytes) => {
+      let c = 0xffffffff;
+      for (let i = 0; i < bytes.length; i++) c = table[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    };
+    const typeAndBody = new Uint8Array(4 + body.length);
+    typeAndBody.set([105, 84, 88, 116], 0); // "iTXt"
+    typeAndBody.set(body, 4);
+    const cval = crc32(typeAndBody);
+    const len = [0, 0, 0, body.length];
+    const crcBytes = [(cval >>> 24) & 255, (cval >>> 16) & 255, (cval >>> 8) & 255, cval & 255];
+    const crafted = new Uint8Array([...sig, ...ihdr, ...len, ...typeAndBody, ...crcBytes]);
+    expect(readProject(crafted)).toBeNull();
+  });
 });
 
 describe('Aç with a PNG', () => {

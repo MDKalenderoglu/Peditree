@@ -528,6 +528,7 @@ const MERGE_CONFLICT_FIELDS = [
   ['birthDate', tk('doğum tarihi')],
   ['ageAtDeath', tk('ölüm yaşı')],
   ['causeOfDeath', tk('ölüm nedeni')],
+  ['geneticTest', tk('genetik test')],
 ];
 
 /**
