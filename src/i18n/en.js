@@ -1290,6 +1290,14 @@ const EN = {
   // ── offline PWA update banner ──
   'PediTree’nin yeni bir sürümü hazır.': 'A new version of PediTree is ready.',
   'Yenile': 'Reload',
+
+  // ── multiple findings display modes (clinician 2027-01-01) ──
+  'Ana bulgu siyah, altta yazı': 'Primary black, extra below',
+  'Desenlerle böl': 'Split with patterns',
+  'Çoklu bulgu gösterimi': 'Multiple findings display',
+  'Ana bulguyla ek bulgu birlikteyse': 'When main and extra findings co-occur',
+  'Proband her zaman tam siyah kalır. “Ana bulgu siyah, altta yazı” seçiliyken siyah (ana) bulguyla birlikte başka bulgusu olan akrabalar da tam siyah çizilir ve ek bulgular sembollerinin altında yazar; ana bulgusu olmayan kişiler kendi bulgu desenleriyle gösterilir. “Desenlerle böl” seçiliyken tüm bulgular sembol içinde desenlere bölünür.':
+    'The proband always stays solid black. With “Primary black, extra below”, relatives with the black (primary) finding plus additional findings also stay solid black and list the extra findings beneath their symbol; people without the primary finding keep their own finding patterns. With “Split with patterns”, all findings split inside the symbol.',
 };
 
 export default EN;

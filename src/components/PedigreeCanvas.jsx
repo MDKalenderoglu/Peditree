@@ -27,7 +27,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo, forwardRef } from 'react';
 import * as d3 from 'd3';
 import { GitBranch, X, MousePointerClick } from 'lucide-react';
-import { fillFor, displayStyles, isUnnamedAffected, CARRIER_FILL } from '../graph/conditionKey';
+import { fillFor, displayStyles, isUnnamedAffected, CARRIER_FILL, extraFindingLabels, normLabel } from '../graph/conditionKey';
 import { matchEdgeHighlight } from '../graph/lineageHighlight';
 import { formatCoefficient } from '../graph/kinship';
 import { computePedigreeIds } from '../utils/pedigreeNumbering';
@@ -38,7 +38,7 @@ import { annotationAge, pregnancyLine, lmpLine } from '../utils/annotations';
 import { BRACKET_OUT } from '../layout/pcl/routing';
 import { isSmallSymbol, pregnancyKind, PREGNANCY_LABEL, TESTED_TEXT, isGroup, groupText, subjectOf } from '../graph/model';
 import { packLines } from '../utils/textWrap';
-import { filled, onsetsOf, unsureOf, bornWeek, hasNoteNumber, geneticRows as geneticRowsOf, lineNoteText, LINE_NOTE_SIZE, TEXT, textScale, ARROW_DROP, hasDeceasedSlash, textStart, rowTextStarts } from '../utils/symbolText';
+import { filled, onsetsOf, unsureOf, bornWeek, hasNoteNumber, geneticRows as geneticRowsOf, extraFindingRows, lineNoteText, LINE_NOTE_SIZE, TEXT, textScale, ARROW_DROP, hasDeceasedSlash, textStart, rowTextStarts } from '../utils/symbolText';
 import { keyGrid } from '../utils/keyGrid';
 import { nameCase } from '../utils/nameCase';
 import { chainOf, offsetPolyline } from '../utils/doubleLine';
@@ -333,23 +333,35 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
     // a carrier without a named finding: its own pattern (NSGC 2022 §4.5) or the dot the
     // viewer chose (Ayarlar), explained in the key
     const carrierMark = (drawing && drawing.carrierMark) || 'half';
+    const findingMode = (drawing && drawing.findingMode) || 'primary_text';
     // with the classic solid half the carrier's mark never changes; a finding that would meet it is
     // shown in another pattern, in the drawing and the key alike (conditionKey.js displayStyles)
     const styles = displayStyles(nodes, conditionKey, carrierMark);
     const shownStyles = styles.key;
-    const carrierFills = nodes.map(n => (n.carrier ? fillFor(n, shownStyles, carrierMark, styles) : {}));
+    const carrierFills = nodes.map(n => (n.carrier ? fillFor(n, shownStyles, carrierMark, styles, findingMode) : {}));
     const plainCarrier = carrierFills.some(f => f.dot || f.parts?.some(p => p.fill === CARRIER_FILL));
     const solidCarrier = carrierFills.some(f => f.parts?.some(p => p.plain));
     // "affected" without a finding named, explained once the key has findings: solid (whole, or the right half
     // beside a carrier's), or beside a carrier's solid half another pattern (conditionKey.js displayStyles)
     const unnamedFills = nodes.filter(isUnnamedAffected).map(n => {
-      const f = fillFor(n, shownStyles, carrierMark, styles);
+      const f = fillFor(n, shownStyles, carrierMark, styles, findingMode);
       return f.mode === 'full' ? 'solid' : (f.parts || []).find(p => p.unnamed)?.fill;
     }).filter(Boolean);
+    // An affected finding swatch appears in the legend only when at least one non-proband
+    // person actually renders it as a fill region in the current mode.
+    const drawnAffected = new Set();
+    for (const n of nodes) {
+      if (n === headNode) continue;
+      const f = fillFor(n, shownStyles, carrierMark, styles, findingMode);
+      for (const p of f.parts || []) {
+        if (!p.carrier && p.label) drawnAffected.add(normLabel(p.label));
+      }
+    }
+    const extraByNode = new Map(nodes.map(n => [n.id, extraFindingLabels(n, shownStyles, findingMode)]));
     const shownKey = [
       ...(conditionKey.length && unnamedFills.includes('solid') ? [{ label: null, fill: 'solid', carrier: false, text: td('Etkilenmiş') }] : []),
       ...(unnamedFills.some(f => f !== 'solid') ? [{ label: null, fill: styles.affectedFill, carrier: false, rightHalf: true, text: td('Etkilenmiş') }] : []),
-      ...shownStyles.filter(e => has('affected', e)).map(e => ({ ...e, carrier: false, text: e.label })),
+      ...shownStyles.filter(e => drawnAffected.has(normLabel(e.label))).map(e => ({ ...e, carrier: false, text: e.label })),
       ...shownStyles.filter(e => has('carrier', e)).map(e => ({ ...e, carrier: true, text: td('{label} taşıyıcısı', { label: e.label }) })),
       ...(solidCarrier ? [{ label: null, fill: 'solid', carrier: true, text: td('Taşıyıcı') }] : []),
       ...(plainCarrier ? [{ label: null, fill: CARRIER_FILL, carrier: true, dot: carrierMark === 'dot', text: td('Taşıyıcı') }] : []),
@@ -909,7 +921,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
     }
 
     // the text under the symbols of a row starts at one height (symbolText.rowTextStarts; the layout keeps the room)
-    const textRowStart = rowTextStarts(nodes, (n) => Math.round(n.y), (n) => adoptedIn.has(n.id));
+    const textRowStart = rowTextStarts(nodes, (n) => Math.round(n.y), (n) => adoptedIn.has(n.id), (n) => extraByNode.get(n.id) || []);
     nodeGroups.each(function (d, nodeIndex) {
       const el = d3.select(this);
       const isSmall = isSmallSymbol(d);
@@ -967,7 +979,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
       // `affected` boolean; carrier rendering is untouched.
       // Several conditions in the pedigree: each condition fills its own
       // region of the symbol, defined in the legend (graph/conditionKey.js).
-      const filling = fillFor(d, shownStyles, carrierMark, styles);
+      const filling = fillFor(d, shownStyles, carrierMark, styles, findingMode);
       const dotBelow = filling.dot && !isSmall && (d.ongoingPregnancy || d.reproMark); // a letter inside moves up for it
       let fill = NODE_FILL;
       if (filling.mode === 'full') fill = NODE_STROKE;
@@ -1133,6 +1145,17 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
         lineY += LINE_H;
       }
 
+      // Extra affected findings (clinician decision 2027-01-01): shown under non-proband
+      // symbols in 'primary_text' mode when paired with the solid (primary) finding.
+      extraFindingRows(d, extraByNode.get(d.id)).forEach(row => {
+        ann.append('text')
+          .attr('class', 'extra-finding-label')
+          .attr('y', lineY).attr('text-anchor', 'middle')
+          .attr('font-size', px(10)).attr('fill', '#334155')
+          .text(row);
+        lineY += LINE_H;
+      });
+
       // Condition
       if (filled(d.condition)) { // text only, as the layout measures it (security audit run 2)
         editable(ann.append('text')
@@ -1202,7 +1225,7 @@ const PedigreeCanvas = forwardRef(function PedigreeCanvas(
           : sex === 'female'
             ? cell.append('circle').attr('r', s)
             : cell.append('path').attr('d', `M0,${-s} L${s},0 L0,${s} L${-s},0 Z`);
-        const f = fillFor(probandNode, shownStyles, carrierMark, styles);
+        const f = fillFor(probandNode, shownStyles, carrierMark, styles, findingMode);
         shape.attr('stroke', NODE_STROKE).attr('stroke-width', 1.5)
           .attr('fill', f.mode === 'full' ? NODE_STROKE : NODE_FILL);
         if (f.mode === 'regions') drawRegions(cell, defs, 'legend-proband-regions', shape, f.parts, s);

@@ -7,6 +7,7 @@
  * so the room the layout gives is the room the drawing takes.
  */
 import { isSmallSymbol, isPregnancy, GENETIC_TESTED, TESTED_TEXT, geneticLines } from '../graph/model';
+import { displayStyles, extraFindingLabels } from '../graph/conditionKey';
 import { annotationAge, pregnancyLine, lmpLine } from './annotations';
 import { packLines } from './textWrap';
 import { t } from '../i18n';
@@ -55,7 +56,26 @@ const LANGS = ['tr', 'en'];
 let SCALE = 1;
 export function setTextScale(k) { SCALE = Number.isFinite(k) && k > 0 ? k : 1; }
 export const textScale = () => SCALE;
+let FINDING_MODE = 'primary_text';
+export function setFindingMode(m) { FINDING_MODE = m === 'patterns' ? 'patterns' : 'primary_text'; }
+export const findingMode = () => FINDING_MODE;
+let CARRIER_MARK = 'half';
+export function setCarrierMark(m) { CARRIER_MARK = m || 'half'; }
+export const carrierMarkPref = () => CARRIER_MARK;
 const CONDITION_MAX = 15;
+
+/** Wrapped lines for extra affected findings drawn under a non-proband symbol in 'primary_text' mode. */
+export function extraFindingRows(d, extraLabels = []) {
+  if (!Array.isArray(extraLabels) || !extraLabels.length) return [];
+  return packLines([{ text: extraLabels.join(', ') }], d.proband || d.consultand ? 17 : 18)
+    .map(part => part.map(x => x.text).join(''));
+}
+
+/** Map person id → extra finding labels shown under that person's symbol for layout room and rendering. */
+export function extraFindingsByPerson(people = [], conditionKey = [], mark = CARRIER_MARK, mode = FINDING_MODE) {
+  const shownStyles = displayStyles(people, conditionKey, mark).key;
+  return new Map(people.map((p) => [p.id, extraFindingLabels(p, shownStyles, mode)]));
+}
 
 /** The words on a "same village" couple's relationship line: the clinician's, or "Aynı köy". */
 export const lineNoteText = (note, lang) => (filled(note) ? note : t('Aynı köy', null, lang));
@@ -68,7 +88,7 @@ export const lineNoteWidth = (note) => Math.max(...LANGS.map((l) => lineNoteText
  * centre and `depth` below it, in px. The longer of the two languages, so
  * the layout does not move when the drawing's language changes.
  */
-export function textBox(d, { bracketed = !!d.adoptedOut, rowStart = null } = {}) {
+export function textBox(d, { bracketed = !!d.adoptedOut, rowStart = null, extraFindings = [] } = {}) {
   const small = isSmallSymbol(d);
   const half = small ? TEXT.LOSS : TEXT.HALF;
   const widths = [];
@@ -87,6 +107,7 @@ export function textBox(d, { bracketed = !!d.adoptedOut, rowStart = null } = {})
   const genetic = Math.max(...rows.map(r => r.length));
   for (const r of rows) for (const row of r) widths.push(row.text.length * 9 * TEXT.EM * SCALE);
   line([d.displayLabel], 11);
+  for (const row of extraFindingRows(d, extraFindings)) line([row], 10);
   line([filled(d.condition) ? d.condition.slice(0, CONDITION_MAX) : ''], 10);
   if (hasNoteNumber(d)) line(['[99]'], 9);
   const halfText = widths.length ? Math.max(...widths) / 2 : 0;
@@ -129,11 +150,11 @@ export const hasTextBelow = (d, opts) => textBox(d, opts).depth > (isSmallSymbol
  * with text; `rowOf(d)` names the row, `bracketedOf(d)` whether the person is drawn in brackets.
  * Returns a Map row → start (px below the symbols' centres). The layout and the drawing both use it.
  */
-export function rowTextStarts(people, rowOf, bracketedOf = (d) => !!d.adoptedOut) {
+export function rowTextStarts(people, rowOf, bracketedOf = (d) => !!d.adoptedOut, extraOf = () => []) {
   const starts = new Map();
   for (const d of people) {
     const bracketed = bracketedOf(d);
-    if (!hasTextBelow(d, { bracketed })) continue;
+    if (!hasTextBelow(d, { bracketed, extraFindings: extraOf(d) })) continue;
     const row = rowOf(d);
     starts.set(row, Math.max(starts.get(row) || 0, textStart(d, { bracketed })));
   }

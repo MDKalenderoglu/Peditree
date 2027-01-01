@@ -17,8 +17,8 @@
 import { create } from 'zustand';
 import { tk } from '../i18n';
 import { PAPERS } from './paper';
-import { CARRIER_MARKS } from '../graph/conditionKey';
-import { setTextScale } from './symbolText';
+import { CARRIER_MARKS, FINDING_MODES } from '../graph/conditionKey';
+import { setTextScale, setFindingMode, setCarrierMark } from './symbolText';
 import kalam400 from '@fontsource/kalam/files/kalam-latin-400-normal.woff2?url';
 import kalam400x from '@fontsource/kalam/files/kalam-latin-ext-400-normal.woff2?url';
 import kalam700 from '@fontsource/kalam/files/kalam-latin-700-normal.woff2?url';
@@ -84,7 +84,7 @@ export const fontById = (id) => DRAWING_FONTS.find(f => f.id === id) || DRAWING_
 // touchMode: the touch screen for a phone ('auto': on a phone; 'on' / 'off'; clinician request 2026-11-10)
 // sameSexPartners: same-sex partners may be made (clinician decision 2026-11-10; off unless chosen)
 // adoptiveAutoSpouse: when adopting to a single relative (no partner drawn), auto-add a partner (clinician decision 2026-12-21; on by default, off draws a dashed line directly from that person)
-export const DEFAULT_VIEW = { drawStyle: 'standard', fontId: 'standard', plainNumbers: true, exportAs: 'screen', openHelp: true, textSize: 100, paper: 'plain', carrierMark: 'half', carrierMarkV: 2, theme: 'indigo', mode: 'system', ringClear: 5, panelWidth: 0, tourOffer: true, sameSexPartners: false, adoptiveAutoSpouse: true, touchMode: 'auto' };
+export const DEFAULT_VIEW = { drawStyle: 'standard', fontId: 'standard', plainNumbers: true, exportAs: 'screen', openHelp: true, textSize: 100, paper: 'plain', carrierMark: 'half', carrierMarkV: 2, findingMode: 'primary_text', theme: 'indigo', mode: 'system', ringClear: 5, panelWidth: 0, tourOffer: true, sameSexPartners: false, adoptiveAutoSpouse: true, touchMode: 'auto' };
 
 /**
  * Day or night (clinician 2026-11-11: users found the screen too white): 'system' follows the device.
@@ -170,6 +170,7 @@ export function normalizeView(v) {
     paper: PAPERS.some(p => p.id === o.paper) ? o.paper : 'plain',
     carrierMark: o.carrierMarkV === 2 && CARRIER_MARKS.some(m => m.id === o.carrierMark) ? o.carrierMark : 'half',
     carrierMarkV: 2,
+    findingMode: FINDING_MODES.some(m => m.id === o.findingMode) ? o.findingMode : 'primary_text',
     theme: THEMES.some(x => x.id === o.theme) ? o.theme : 'indigo',
     mode: ['light', 'dark'].includes(o.mode) ? o.mode : 'system',
     ringClear: clearOf(o),
@@ -193,12 +194,16 @@ export function applyViewChange(view, patch) {
 const scaleOf = (view) => textSizeOf(view) / 100;
 const initialView = readView();
 setTextScale(scaleOf(initialView));
+setFindingMode(initialView.findingMode);
+setCarrierMark(initialView.carrierMark);
 
 export const useViewSettings = create((set, get) => ({
   view: initialView,
   setView: (patch) => {
     const view = applyViewChange(get().view, patch);
     setTextScale(scaleOf(view)); // before the drawing is laid out again (App)
+    setFindingMode(view.findingMode);
+    setCarrierMark(view.carrierMark);
     try { window.localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* private window: kept for this page only */ }
     set({ view });
   },
@@ -221,6 +226,7 @@ export function drawingSpec(view) {
     legendScale: scaleOf(view),
     paper: view.paper || 'plain', // the screen only: an export loses it
     carrierMark: view.carrierMark || 'half', // notation, not look: exports keep it
+    findingMode: view.findingMode || 'primary_text', // notation, not look: exports keep it
   };
 }
 
@@ -232,7 +238,11 @@ export const STANDARD_SPEC = drawingSpec(DEFAULT_VIEW);
  * drawing — with the carrier drawn as on the screen either way (a choice of
  * notation the key explains, not of look).
  */
-export const exportSpec = (view) => (view.exportAs === 'standard' ? { ...STANDARD_SPEC, carrierMark: drawingSpec(view).carrierMark } : drawingSpec(view));
+export const exportSpec = (view) => {
+  if (view.exportAs !== 'standard') return drawingSpec(view);
+  const spec = drawingSpec(view);
+  return { ...STANDARD_SPEC, carrierMark: spec.carrierMark, findingMode: spec.findingMode };
+};
 
 /**
  * @font-face rules with the typeface inside (data: URLs), so an exported SVG

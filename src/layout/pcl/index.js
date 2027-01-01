@@ -22,7 +22,7 @@ import { displayParentage, isSmallSymbol, reproMarkOf } from '../../graph/model'
 import { withArt, artEdges, isArtUnion } from './art';
 import { withGhosts, isGhost, isPass } from './crossGeneration';
 import { allowedOverSibship } from './exchange';
-import { textBox, rowTextStarts, lineNoteWidth, TEXT, textScale } from '../../utils/symbolText';
+import { textBox, rowTextStarts, lineNoteWidth, TEXT, textScale, extraFindingsByPerson } from '../../utils/symbolText';
 
 export const PCL = {
   GEN_Y_SPACING: 160,
@@ -176,9 +176,19 @@ function computeOnce(inputGraph, opts = {}) {
     ...(inputGraph.socialParentLinks || []).filter((l) => l.kind === 'adoptive').map((l) => l.childId),
   ]);
   // the text of a row starts at one height (symbolText.rowTextStarts; the drawing does the same)
-  const textRowStart = rowTextStarts(individuals.filter((i) => !isGhost(i)), (i) => S.indById.get(i.id)?.generation ?? i.generation, (i) => S.bracketed.has(i.id));
+  const extraFindings = extraFindingsByPerson(inputGraph.individuals || [], inputGraph.conditionKey || []);
+  const textRowStart = rowTextStarts(
+    individuals.filter((i) => !isGhost(i)),
+    (i) => S.indById.get(i.id)?.generation ?? i.generation,
+    (i) => S.bracketed.has(i.id),
+    (i) => extraFindings.get(i.id) || [],
+  );
   S.textBox = new Map(individuals.map((i) => [i.id, isGhost(i) ? null
-    : textBox(i, { bracketed: S.bracketed.has(i.id), rowStart: textRowStart.get(i.generation) })]));
+    : textBox(i, {
+      bracketed: S.bracketed.has(i.id),
+      rowStart: textRowStart.get(i.generation),
+      extraFindings: extraFindings.get(i.id) || [],
+    })]));
   const stability = opts.stability || null;
   const { order } = stability ? orderLayersStable(S, stability) : orderLayers(S);
   // orderOnly (after a removal): keep the previous left-to-right order,

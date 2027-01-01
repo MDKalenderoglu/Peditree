@@ -16,7 +16,7 @@ import { useViewSettings, DRAWING_FONTS, TEXT_SIZE, THEMES, MODES, RING_CLEAR, f
 import { RingSection, PanelSection, Switch } from './RingSettings';
 import SymbolGuide from './SymbolGuide';
 import { PAPERS } from '../utils/paper';
-import { CARRIER_MARKS } from '../graph/conditionKey';
+import { CARRIER_MARKS, FINDING_MODES } from '../graph/conditionKey';
 
 const SECTIONS = [
   { id: 'language', label: tk('Dil'), Icon: Globe, intro: tk('Ekran ve çizim ayrı dillerde olabilir.') },
@@ -197,6 +197,12 @@ function DrawingSection() {
         <Row title={t('Taşıyıcı gösterimi')} hint={t('Adı girilmemiş taşıyıcı için')} more={t('Adı girilmemiş taşıyıcılık için geçerlidir. NSGC 2022 nokta gösterimini artık önermemektedir; seçilen gösterim çizimin açıklamasında belirtilir.')}>
           <Segmented label={t('Taşıyıcı gösterimi')} value={view.carrierMark} onChange={(v) => setView({ carrierMark: v })}
             options={CARRIER_MARKS.map((m) => [m.id, <><span className="carrier-swatch" data-mark={m.id} aria-hidden="true" />{t(m.label)}</>])} />
+        </Row>
+        {/* clinician decision 2027-01-01: keep primary finding solid black with extras below, or split into patterns */}
+        <Row title={t('Çoklu bulgu gösterimi')} hint={t('Ana bulguyla ek bulgu birlikteyse')}
+          more={t('Proband her zaman tam siyah kalır. “Ana bulgu siyah, altta yazı” seçiliyken siyah (ana) bulguyla birlikte başka bulgusu olan akrabalar da tam siyah çizilir ve ek bulgular sembollerinin altında yazar; ana bulgusu olmayan kişiler kendi bulgu desenleriyle gösterilir. “Desenlerle böl” seçiliyken tüm bulgular sembol içinde desenlere bölünür.')}>
+          <Segmented label={t('Çoklu bulgu gösterimi')} value={view.findingMode} onChange={(v) => setView({ findingMode: v })}
+            options={FINDING_MODES.map((m) => [m.id, t(m.label)])} />
         </Row>
         {/* every text of the drawing (clinician request 2026-11-05) */}
         <Row title={t('Yazı boyutu')} hint={t('Çizimdeki bütün yazılar')} more={t('Sembollerin altındaki yazıları, pedigri numaralarını, hasta adını, açıklamayı ve notları kapsar; indirilen ve yazdırılan çizimde de geçerlidir. Yazı büyüdükçe kişiler arasındaki mesafe biraz artar, semboller aynı boyutta kalır.')}>

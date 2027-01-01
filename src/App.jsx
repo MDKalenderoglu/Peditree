@@ -459,13 +459,14 @@ function App() {
     mq.addEventListener ? mq.addEventListener('change', apply) : mq.addListener(apply);
     return () => { mq.removeEventListener ? mq.removeEventListener('change', apply) : mq.removeListener(apply); };
   }, [colourMode]);
-  // another text size: the layout gives the text its room again (symbolText.setTextScale; clinician 2026-11-05)
-  const textSize = React.useRef(drawing.legendScale);
+  // another text size, finding display mode or carrier mark: the layout gives text its room again (symbolText.js)
+  const layoutPrefKey = `${drawing.legendScale}|${drawing.findingMode}|${drawing.carrierMark}`;
+  const layoutPrefRef = React.useRef(layoutPrefKey);
   React.useEffect(() => {
-    if (textSize.current === drawing.legendScale) return;
-    textSize.current = drawing.legendScale;
+    if (layoutPrefRef.current === layoutPrefKey) return;
+    layoutPrefRef.current = layoutPrefKey;
     usePedigreeStore.getState().refreshLayout();
-  }, [drawing.legendScale]);
+  }, [layoutPrefKey]);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [settingsAt, setSettingsAt] = React.useState('language'); // the section Ayarlar opens at
   const openSettings = (at = 'language') => { setSettingsAt(at); setSettingsOpen(true); };

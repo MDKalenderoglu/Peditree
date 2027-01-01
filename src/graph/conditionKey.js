@@ -61,6 +61,21 @@ export const CARRIER_MARKS = [
   { id: 'dot', label: tk('Ortada nokta') },
 ];
 
+/**
+ * How multiple affected findings on a non-proband person are shown (device
+ * preference, Ayarlar → Çizim; clinician decision 2027-01-01):
+ *   - 'primary_text': when the primary (solid black) finding is present with
+ *     additional finding(s), keep the symbol solid black and write the extra
+ *     finding(s) beneath the symbol; people without the primary finding still
+ *     use their own distinct pattern.
+ *   - 'patterns': split the symbol into fill regions for all findings.
+ * The proband always stays solid black with its findings in the top-right key.
+ */
+export const FINDING_MODES = [
+  { id: 'primary_text', label: tk('Ana bulgu siyah, altta yazı') },
+  { id: 'patterns', label: tk('Desenlerle böl') },
+];
+
 const conditionsOf = (p) => (Array.isArray(p.conditions) ? p.conditions : []).filter((c) => c && typeof c.label === 'string' && c.label.trim());
 // "affected" set by hand without a finding named: the whole symbol solid, or the right half beside a carrier's (the proband aside)
 export const isUnnamedAffected = (p) => !!p.affected && !p.proband && !conditionsOf(p).some((c) => c.status === 'affected');
@@ -88,12 +103,13 @@ export function displayStyles(people = [], key = [], carrierMark = 'half') {
   const anyCarrier = people.some((p) => p.carrier || conditionsOf(p).some((c) => c.status === 'carrier'));
   const solid = out.find((e) => e.fill === 'solid');
   // a proband drawn solid (affected, with or without findings named; fillFor): black is the proband's,
-  // so a finding the proband does not have alone is never drawn solid beside them (clinician report
-  // 2026-11-18: a new finding was drawn like the proband)
+  // so a finding the proband does not have is never drawn solid beside them (clinician report
+  // 2026-11-18). When the proband has the black (primary) finding alongside others, black stays with
+  // that primary finding so relatives sharing it stay solid black too (clinician decision 2027-01-01).
   const probandOwnsBlack = people.some((p) => {
     if (!p.proband || fillFor(p, out, carrierMark).mode !== 'full') return false;
     const own = conditionsOf(p).filter((c) => c.status === 'affected').map((c) => normLabel(c.label));
-    return !(solid && own.length === 1 && own[0] === normLabel(solid.label));
+    return !(solid && own.includes(normLabel(solid.label)));
   });
   const reserve = (carrierMark === 'half' && anyCarrier) || (out.length > 0 && people.some(isUnnamedAffected)) || probandOwnsBlack;
   if (reserve && solid) solid.fill = free();
@@ -202,16 +218,35 @@ export function keyIndex(key, label) {
  * carrierMark 'dot' a plain carrier is drawn as the rest of the symbol plus
  * { dot: true } — a dot in the middle (CARRIER_MARKS).
  */
-export function fillFor(person, key = [], carrierMark = 'half', styles = {}) {
+export function fillFor(person, key = [], carrierMark = 'half', styles = {}, findingMode = 'primary_text') {
   if (carrierMark === 'dot' && person.carrier) {
     // the dot: the rest of the symbol as for a non-carrier; a carried finding with a name keeps its half
-    const f = regionsFor(person, key, false, styles, carrierMark);
+    const f = regionsFor(person, key, false, styles, carrierMark, findingMode);
     return f.parts?.some((p) => p.carrier) ? f : { ...f, dot: true };
   }
-  return regionsFor(person, key, !!person.carrier, styles, carrierMark);
+  return regionsFor(person, key, !!person.carrier, styles, carrierMark, findingMode);
 }
 
-function regionsFor(person, key, plainCarrierHalf, styles, carrierMark) {
+/**
+ * Extra affected finding labels to write beneath a non-proband person's symbol
+ * in 'primary_text' mode: when the person has the solid (primary) finding plus
+ * additional affected finding(s), returns the additional labels in key order.
+ */
+export function extraFindingLabels(person, shownKey = [], findingMode = 'primary_text') {
+  if (!person || person.proband || findingMode !== 'primary_text') return [];
+  const marks = [];
+  for (const c of conditionsOf(person)) {
+    if (c.status !== 'affected') continue;
+    const e = keyEntry(shownKey, c.label);
+    if (!e || !(validStyle(e) || SPARE_FILLS.includes(e.fill)) || marks.some((m) => m.label === e.label)) continue;
+    marks.push({ label: e.label, fill: e.fill, at: keyIndex(shownKey, e.label) });
+  }
+  if (marks.length <= 1 || !marks.some((m) => m.fill === 'solid')) return [];
+  marks.sort((a, b) => a.at - b.at);
+  return marks.filter((m) => m.fill !== 'solid').map((m) => m.label);
+}
+
+function regionsFor(person, key, plainCarrierHalf, styles, carrierMark, findingMode = 'primary_text') {
   const marks = [];
   for (const c of conditionsOf(person)) {
     if (c.status !== 'affected' && c.status !== 'carrier') continue;
@@ -224,12 +259,14 @@ function regionsFor(person, key, plainCarrierHalf, styles, carrierMark) {
   const affected = marks.filter((m) => !m.carrier).sort(byKey);
   const carried = marks.filter((m) => m.carrier).sort(byKey);
   if (person.proband && affected.length) return { mode: 'full' };
+  const primary = findingMode === 'primary_text' ? affected.find((m) => m.fill === 'solid') : null;
+  const drawnAffected = primary && affected.length > 1 ? [primary] : affected;
   const share = (list, from, span) => list.map((m, k) => ({
     label: m.label, fill: m.fill, carrier: m.carrier,
     a0: from + (k * span) / list.length, a1: from + ((k + 1) * span) / list.length,
   }));
   if (!carried.length && !plainCarrierHalf) {
-    if (affected.length) return { mode: 'regions', parts: share(affected, 270, 360) };
+    if (drawnAffected.length) return { mode: 'regions', parts: share(drawnAffected, 270, 360) };
     return { mode: person.affected ? 'full' : 'none' };
   }
   // the left half: what the person carries, from the top down
@@ -238,7 +275,7 @@ function regionsFor(person, key, plainCarrierHalf, styles, carrierMark) {
     ? share(carried, 270, -180).map((p) => ({ ...p, a0: p.a1, a1: p.a0 }))
     : [{ fill: plainSolid ? 'solid' : CARRIER_FILL, carrier: true, plain: plainSolid || undefined, a0: 90, a1: 270 }];
   const parts = [...left];
-  if (affected.length) parts.push(...share(affected, 270, 180));
+  if (drawnAffected.length) parts.push(...share(drawnAffected, 270, 180));
   else if (person.affected) {
     const leftSolid = left.some((p) => p.fill === 'solid');
     parts.push({ fill: leftSolid ? (styles.affectedFill || 'bands') : 'solid', carrier: false, unnamed: true, a0: 270, a1: 450 });

@@ -21,7 +21,7 @@ const person = (id) => S().doc.graph.individuals.find(i => i.id === id);
 const key = () => S().doc.graph.conditionKey;
 const labels = () => key().map(e => e.label);
 const part = (p) => `${p.fill}${p.carrier ? ':carrier' : ''}@${p.a0}-${p.a1}`;
-const partsOf = (p, k = key(), mark, styles) => fillFor(p, k, mark, styles).parts?.map(part);
+const partsOf = (p, k = key(), mark, styles, mode) => fillFor(p, k, mark, styles, mode).parts?.map(part);
 const aff = (...ls) => ls.map(label => ({ label, status: 'affected' }));
 const K = (...fills) => fills.map((fill, i) => ({ id: `k${i + 1}`, label: 'ABCDEFGHIJKL'[i], fill }));
 
@@ -48,10 +48,10 @@ describe('the legend follows the findings', () => {
 
   it('the symbol is divided among the findings in equal parts, in the key\'s order, from the top clockwise', () => {
     const k = K('solid', 'hatch', 'dots', 'grid', 'horiz');
-    expect(partsOf({ conditions: aff('B', 'A') }, k)).toEqual(['solid@270-450', 'hatch@450-630']);
-    expect(partsOf({ conditions: aff('A', 'B', 'C') }, k)).toEqual(['solid@270-390', 'hatch@390-510', 'dots@510-630']);
-    expect(partsOf({ conditions: aff('A', 'B', 'C', 'D') }, k)).toEqual(['solid@270-360', 'hatch@360-450', 'dots@450-540', 'grid@540-630']);
-    expect(partsOf({ conditions: aff('A', 'B', 'C', 'D', 'E') }, k)).toHaveLength(5);
+    expect(partsOf({ conditions: aff('B', 'A') }, k, 'half', {}, 'patterns')).toEqual(['solid@270-450', 'hatch@450-630']);
+    expect(partsOf({ conditions: aff('A', 'B', 'C') }, k, 'half', {}, 'patterns')).toEqual(['solid@270-390', 'hatch@390-510', 'dots@510-630']);
+    expect(partsOf({ conditions: aff('A', 'B', 'C', 'D') }, k, 'half', {}, 'patterns')).toEqual(['solid@270-360', 'hatch@360-450', 'dots@450-540', 'grid@540-630']);
+    expect(partsOf({ conditions: aff('A', 'B', 'C', 'D', 'E') }, k, 'half', {}, 'patterns')).toHaveLength(5);
   });
 
   it('the clinician chooses the pattern; a taken one is refused; it can change later', () => {
@@ -146,7 +146,7 @@ describe('the legend follows the findings', () => {
     S().setFindingStatus(sib, 'C', 'carrier');
     S().setFindingStatus(sib, 'A', 'affected');
     expect(fills()).toEqual(['solid', 'hatch', 'dots', 'grid']);
-    expect(partsOf(person('mother'))).toEqual(['solid@270-450', 'hatch@450-630']);
+    expect(partsOf(person('mother'), key(), 'half', {}, 'patterns')).toEqual(['solid@270-450', 'hatch@450-630']);
     expect(partsOf(person(sib))).toEqual(['dots:carrier@90-270', 'solid@270-450']);
   });
 
@@ -200,8 +200,13 @@ describe('the proband\'s black is never a new finding\'s (clinician report 2026-
     expect(partsOf(sister, st.key, 'half', st)).toEqual([`${st.key[0].fill}@270-630`]);
   });
 
-  it('a proband with findings A and B is drawn solid: a sister with A alone is not drawn like the proband', () => {
+  it('a proband with the black (primary) finding A and extra finding B keeps A black so relatives sharing A stay black (clinician 2027-01-01)', () => {
     const st = displayStyles([proband({ conditions: aff('A', 'B') }), sister], K('solid', 'hatch'));
+    expect(st.key.map(e => e.fill)).toEqual(['solid', 'hatch']);
+  });
+
+  it('a proband with findings B and C (not the black finding A): A still moves off black so a sister with A alone is not drawn like the proband', () => {
+    const st = displayStyles([proband({ conditions: aff('B', 'C') }), sister], K('solid', 'hatch', 'dots'));
     expect(st.key.map(e => e.fill)).not.toContain('solid');
   });
 

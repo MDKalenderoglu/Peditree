@@ -6,7 +6,7 @@
  * fill; the mark of an existing finding can be changed for
  * everyone. Used in the ring menu and in the right panel.
  */
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Dna, Pencil, Trash2 } from 'lucide-react';
 import CarrierBasisChoice from './CarrierBasis';
 import { t } from '../i18n';
@@ -15,6 +15,7 @@ import { FILLS, FILL_LABEL, styleTaken, normLabel, KEY_FULL_MESSAGE } from '../g
 import { useShownKey, useNewStyle, shownEntry, movedOffBlack } from '../utils/shownKey';
 
 const INK = '#1e293b';
+const isCoarsePointer = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 
 /** A small symbol with one finding's mark, the way the drawing shows it: the whole symbol, a carrier the left half. */
 export function FindingGlyph({ fill = 'solid', carrier = false, shape = 'square', size = 18 }) {
@@ -122,6 +123,20 @@ export default function FindingsPalette({ node, conditionKey = [], people, onSet
   const [asking, setAsking] = useState(null);
   // an affected person's row opens the variant field on request; a tested carrier's shows it at once
   const [variantFor, setVariantFor] = useState(null);
+  // auto-focus empty "tanı yaşı" after adding a finding or marking "Var" (desktop/pointer: fine)
+  const rootRef = useRef(null);
+  const pendingFocusRef = useRef(null);
+  useEffect(() => {
+    const want = pendingFocusRef.current;
+    if (!want) return;
+    if (want.nodeId !== node.id) { pendingFocusRef.current = null; return; }
+    const candidates = rootRef.current ? [...rootRef.current.querySelectorAll('input[data-onset-key]')] : [];
+    const el = candidates.find((inp) => inp.getAttribute('data-onset-key') === want.key);
+    if (el) {
+      pendingFocusRef.current = null;
+      el.focus();
+    }
+  });
   const holders = (label) => (people || []).filter((p) => Array.isArray(p.conditions) && p.conditions.some((c) => c && normLabel(c.label) === normLabel(label))).length;
   const shape = node.sex === 'female' ? 'circle' : 'square';
   const conds = Array.isArray(node.conditions) ? node.conditions : [];
@@ -134,12 +149,14 @@ export default function FindingsPalette({ node, conditionKey = [], people, onSet
   const suggested = style || offered.style;
   const add = () => {
     if (!draft.trim()) return;
-    onAdd(node.id, draft.trim(), suggested);
+    const name = draft.trim();
+    if (onSetOnset && !isCoarsePointer()) pendingFocusRef.current = { nodeId: node.id, key: normLabel(name) };
+    onAdd(node.id, name, suggested);
     setDraft('');
     setStyle(null);
   };
   return (
-    <div className={`findings${compact ? ' findings-compact' : ''}`}>
+    <div ref={rootRef} className={`findings${compact ? ' findings-compact' : ''}`}>
       {conditionKey.length > 0 && (
         <div className="findings-list">
           {conditionKey.map(e => {
@@ -157,18 +174,36 @@ export default function FindingsPalette({ node, conditionKey = [], people, onSet
                   {[['none', t('Yok')], ['affected', t('Var')], ['carrier', t('Taşıyıcı')], ['unknown', '?']].map(([v, label]) => (
                     <button key={v} className={st === v ? 'on' : undefined} role="radio" aria-checked={st === v}
                       title={{ none: t('Bu kişide bu bulgu yok'), affected: t('Bu kişide bu bulgu var (hasta)'), carrier: t('Bu kişi hasta değil, taşıyıcı'), unknown: t('Bilinmiyor: bulgunun bu kişide bulunup bulunmadığı bilinmiyor') }[v]} aria-label={v === 'unknown' ? t('Bilinmiyor') : undefined}
-                      onClick={() => (v === 'carrier' ? setAsking(st === 'carrier' || asking === e.id ? null : e.id) : (setAsking(null), onSetStatus(node.id, e.label, v)))}>{label}</button>
+                      onClick={() => {
+                        if (v === 'carrier') {
+                          setAsking(st === 'carrier' || asking === e.id ? null : e.id);
+                          return;
+                        }
+                        setAsking(null);
+                        const curOnset = (conds.find(x => normLabel(x.label) === normLabel(e.label)) || {}).onsetAge || '';
+                        if (v === 'affected' && st !== 'affected' && !curOnset.trim() && onSetOnset && !isCoarsePointer()) {
+                          pendingFocusRef.current = { nodeId: node.id, key: normLabel(e.label) };
+                        }
+                        onSetStatus(node.id, e.label, v);
+                      }}>{label}</button>
                   ))}
                 </div>
                 {/* the age it was diagnosed at, free text right beside the finding (shown in the notes;
-                    clinician decisions 2026-10-25, 2026-11-07) */}
-                {onSetOnset && (st === 'affected' || st === 'carrier') && (
-                  <label className="finding-onset" title={t('Tanı yaşı (örneğin 12, 3 ay ya da “çocuklukta”); notlarda gösterilir')}>
-                    <DraftField key={`${node.id}-${e.id}-onset`} type="text" className="input input-age" placeholder={t('tanı yaşı')} aria-label={t('Tanı yaşı')}
-                      value={(conds.find(x => normLabel(x.label) === normLabel(e.label)) || {}).onsetAge || ''}
-                      onCommit={v => onSetOnset(node.id, e.label, v.trim())} />
-                  </label>
-                )}
+                    clinician decisions 2026-10-25, 2026-11-07, 2027-01-01) */}
+                {onSetOnset && (st === 'affected' || st === 'carrier') && (() => {
+                  const onsetVal = (conds.find(x => normLabel(x.label) === normLabel(e.label)) || {}).onsetAge || '';
+                  const k = normLabel(e.label);
+                  return (
+                    <label className={`finding-onset${st === 'affected' && !onsetVal.trim() ? ' finding-onset-empty' : ''}`}
+                      title={t('Tanı yaşı (örneğin 12, 3 ay ya da “çocuklukta”); notlarda gösterilir')}>
+                      <DraftField key={`${node.id}-${e.id}-onset`} type="text" className="input input-age"
+                        data-onset-key={k}
+                        placeholder={t('tanı yaşı')} aria-label={t('Tanı yaşı')}
+                        value={onsetVal}
+                        onCommit={v => onSetOnset(node.id, e.label, v.trim())} />
+                    </label>
+                  );
+                })()}
                 {(asking === e.id || (st === 'carrier' && !basisOf(e.label))) && (
                   <div className="finding-basis">
                     <CarrierBasisChoice value={st === 'carrier' ? basisOf(e.label) : undefined}
